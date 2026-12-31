@@ -23,11 +23,11 @@ const STATIC = {
 const CSP = [
   "default-src 'self'",
   "script-src 'self' https://telegram.org",
-  "style-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
   "connect-src 'self'",
   "base-uri 'none'",
-  "form-action 'none'",
+  "form-action 'self'",
   "frame-ancestors 'self' https://web.telegram.org"
 ].join('; ');
 
@@ -38,13 +38,15 @@ function createApp({ config, store, log = defaultLog }) {
     } catch (error) {
       log('request error', { error: error.message });
 
-      if (error.statusCode) {
-        return send(res, error.statusCode, {
-          error: error.message
+      if (!res.headersSent) {
+        send(res, error.statusCode || 500, {
+          error: error.statusCode
+            ? error.message
+            : 'server_error'
         });
+      } else if (!res.writableEnded) {
+        res.end();
       }
-
-      send(res, 500, { error: 'server_error' });
     }
   });
 }
@@ -55,10 +57,13 @@ async function route(req, res, ctx) {
 
   if (req.method === 'GET' && STATIC[url.pathname]) {
     const [file, type] = STATIC[url.pathname];
+    const filePath = path.join(PUBLIC_DIR, file);
 
-    const content = fs.readFileSync(
-      path.join(PUBLIC_DIR, file)
-    );
+    if (!fs.existsSync(filePath)) {
+      return send(res, 404, { error: 'file_not_found' });
+    }
+
+    const content = fs.readFileSync(filePath);
 
     res.writeHead(200, {
       'Content-Type': type,
@@ -87,14 +92,11 @@ async function route(req, res, ctx) {
       });
     }
 
-    const result = handlePostback(
-      url.searchParams,
-      {
-        postbackKey: config.moonetix.postbackKey,
-        store,
-        log
-      }
-    );
+    const result = handlePostback(url.searchParams, {
+      postbackKey: config.moonetix.postbackKey,
+      store,
+      log
+    });
 
     res.writeHead(result.code, {
       'Content-Type': 'text/plain; charset=utf-8',
@@ -178,6 +180,8 @@ async function route(req, res, ctx) {
       balance: formatAmount(wallet.balanceMicro),
       balanceMicro: wallet.balanceMicro,
       totalEarned: formatAmount(wallet.totalEarnedMicro),
+      pending: formatAmount(wallet.pendingMicro || 0),
+      pendingMicro: wallet.pendingMicro || 0,
       currency: 'Pearls',
       usdValue: wallet.balanceMicro / (MICRO * 100),
       ageConfirmed: Boolean(account.age_confirmed_at),
@@ -286,6 +290,8 @@ async function route(req, res, ctx) {
       balance: formatAmount(wallet.balanceMicro),
       balanceMicro: wallet.balanceMicro,
       totalEarned: formatAmount(wallet.totalEarnedMicro),
+      pending: formatAmount(wallet.pendingMicro || 0),
+      pendingMicro: wallet.pendingMicro || 0,
       usdValue: wallet.balanceMicro / (MICRO * 100),
       transactions: ledger.map(item => ({
         id: item.id,
@@ -320,8 +326,12 @@ async function route(req, res, ctx) {
   if (url.pathname === '/api/referrals') {
     const stats = store.getReferralStats(accountId);
 
+    const link = config.botUsername
+      ? `https://t.me/${config.botUsername}?start=ref_${accountId}`
+      : '';
+
     return send(res, 200, {
-      link: `https://t.me/${cleanText(process.env.BOT_USERNAME, 64)}?start=ref_${accountId}`,
+      link,
       total: stats.total,
       referrals: stats.referrals.map(referral => ({
         name: referral.first_name || referral.username || 'Oceanworker',
@@ -339,17 +349,20 @@ async function route(req, res, ctx) {
     }
 
     const amountMicro = parseAmount(body.amount);
-
     const network = cleanText(body.network, 20).toUpperCase();
     const address = cleanText(body.address, 150);
 
-    const supportedNetworks = ['BEP20', 'TRC20'];
+    const validAddress =
+      network === 'BEP20'
+        ? /^0x[a-fA-F0-9]{40}$/.test(address)
+        : network === 'TRC20'
+          ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address)
+          : false;
 
     if (
       amountMicro === null ||
       amountMicro < config.minimumWithdrawal * MICRO ||
-      !supportedNetworks.includes(network) ||
-      address.length < 10
+      !validAddress
     ) {
       return send(res, 400, {
         error: 'invalid_withdrawal'
@@ -385,9 +398,45 @@ async function route(req, res, ctx) {
       const title = cleanText(body.title, 120);
       const description = cleanText(body.description, 1000);
       const category = cleanText(body.category || 'general', 40);
+      const instructions = cleanText(body.instructions, 2000);
+      const proofType = cleanText(body.proofType || 'text', 30);
+      const type = body.type === 'oyster' ? 'oyster' : 'standard';
       const rewardMicro = parseAmount(body.reward);
 
-      if (!title || !description || rewardMicro === null || rewardMicro <= 0) {
+      const capacity =
+        body.capacity === null || body.capacity === ''
+          ? null
+          : Number(body.capacity);
+
+      let externalUrl = '';
+
+      if (body.externalUrl) {
+        try {
+          const parsed = new URL(body.externalUrl);
+
+          if (!['https:', 'http:'].includes(parsed.protocol)) {
+            throw new Error('invalid_url');
+          }
+
+          externalUrl = parsed.toString();
+        } catch {
+          return send(res, 400, {
+            error: 'invalid_external_url'
+          });
+        }
+      }
+
+      if (
+        !title ||
+        !description ||
+        rewardMicro === null ||
+        rewardMicro <= 0 ||
+        !['text', 'url'].includes(proofType) ||
+        (
+          capacity !== null &&
+          (!Number.isSafeInteger(capacity) || capacity < 1)
+        )
+      ) {
         return send(res, 400, {
           error: 'invalid_task'
         });
@@ -397,14 +446,12 @@ async function route(req, res, ctx) {
         title,
         description,
         category,
-        type: body.type === 'oyster' ? 'oyster' : 'standard',
+        type,
         rewardMicro,
-        instructions: cleanText(body.instructions, 2000),
-        proofType: cleanText(body.proofType || 'text', 30),
-        externalUrl: cleanText(body.externalUrl, 500),
-        capacity: body.capacity ? Number(body.capacity) : null,
-        startsAt: body.startsAt || null,
-        endsAt: body.endsAt || null
+        instructions,
+        proofType,
+        externalUrl: externalUrl || null,
+        capacity
       });
 
       return send(res, 201, {
@@ -421,6 +468,16 @@ async function route(req, res, ctx) {
 
     if (url.pathname === '/api/admin/submissions/review') {
       const submissionId = Number(body.submissionId);
+
+      if (
+        !Number.isSafeInteger(submissionId) ||
+        submissionId < 1 ||
+        !['approve', 'reject'].includes(body.decision)
+      ) {
+        return send(res, 400, {
+          error: 'invalid_review'
+        });
+      }
 
       const result = store.reviewSubmission({
         submissionId,
@@ -446,6 +503,15 @@ async function route(req, res, ctx) {
     }
 
     if (url.pathname === '/api/admin/withdrawals/review') {
+      if (
+        !Number.isSafeInteger(Number(body.withdrawalId)) ||
+        !['paid', 'rejected'].includes(body.decision)
+      ) {
+        return send(res, 400, {
+          error: 'invalid_withdrawal_review'
+        });
+      }
+
       const result = store.reviewWithdrawal({
         withdrawalId: Number(body.withdrawalId),
         status: body.decision,
@@ -462,6 +528,10 @@ async function route(req, res, ctx) {
         status: result.status
       });
     }
+
+    return send(res, 404, {
+      error: 'admin_route_not_found'
+    });
   }
 
   if (url.pathname === '/api/offerwall-link') {
@@ -506,17 +576,26 @@ function readJson(req, limit = 16384) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
+    let finished = false;
+
+    function fail(error) {
+      if (finished) return;
+      finished = true;
+      reject(error);
+    }
 
     req.on('data', chunk => {
+      if (finished) return;
+
       size += chunk.length;
 
       if (size > limit) {
-        reject(Object.assign(
+        fail(Object.assign(
           new Error('body_too_large'),
           { statusCode: 413 }
         ));
 
-        req.destroy();
+        req.resume();
         return;
       }
 
@@ -524,25 +603,28 @@ function readJson(req, limit = 16384) {
     });
 
     req.on('end', () => {
+      if (finished) return;
+
       try {
         const parsed = JSON.parse(
           Buffer.concat(chunks).toString('utf8') || '{}'
         );
 
-        resolve(
-          parsed && typeof parsed === 'object'
-            ? parsed
-            : {}
-        );
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('invalid_json');
+        }
+
+        finished = true;
+        resolve(parsed);
       } catch {
-        reject(Object.assign(
+        fail(Object.assign(
           new Error('invalid_json'),
           { statusCode: 400 }
         ));
       }
     });
 
-    req.on('error', reject);
+    req.on('error', fail);
   });
 }
 
@@ -560,27 +642,29 @@ if (require.main === module) {
   try {
     config = loadConfig();
   } catch (error) {
-    console.error(error.message);
+    console.error('Oceanworkers configuration error:', error.message);
     process.exit(1);
   }
 
-  const store = openStore(config.databasePath);
+  let store;
 
-  createApp({ config, store }).listen(
-    config.port,
-    () => {
-      console.log(
-        `Oceanworkers listening on port ${config.port}`
-      );
+  try {
+    store = openStore(config.databasePath);
+  } catch (error) {
+    console.error('Oceanworkers database error:', error.message);
+    process.exit(1);
+  }
 
-      console.log(
-        `Moonetix: ${config.moonetix.enabled ? 'enabled' : 'disabled'}`
-      );
-    }
-  );
+  createApp({ config, store }).listen(config.port, () => {
+    console.log(`Oceanworkers listening on port ${config.port}`);
+    console.log(
+      `Moonetix: ${config.moonetix.enabled ? 'enabled' : 'disabled'}`
+    );
+  });
 }
 
 module.exports = {
   createApp,
-  route
+  route,
+  readJson
 };
