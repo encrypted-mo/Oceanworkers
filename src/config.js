@@ -3,35 +3,65 @@
 const path = require('node:path');
 const os = require('node:os');
 
-const REQUIRED = [
-  'TELEGRAM_BOT_TOKEN',
-  'TELEGRAM_WEBHOOK_SECRET',
-  'MOONETIX_APP_ID',
-  'MOONETIX_LINK_SALT',
-  'MOONETIX_POSTBACK_KEY',
-];
-
 function loadConfig(env = process.env) {
-  const missing = REQUIRED.filter((name) => !env[name]);
+  const required = [
+    'TELEGRAM_BOT_TOKEN',
+    'TELEGRAM_WEBHOOK_SECRET'
+  ];
+
+  const missing = required.filter(name => !env[name]);
+
   if (missing.length) {
-    throw new Error(`Missing environment variables: ${missing.join(', ')}. Copy .env.example to .env and fill it in.`);
+    throw new Error(
+      `Missing environment variables: ${missing.join(', ')}`
+    );
   }
+
   if (!/^[A-Za-z0-9_-]{1,256}$/.test(env.TELEGRAM_WEBHOOK_SECRET)) {
-    throw new Error('TELEGRAM_WEBHOOK_SECRET may only use A-Z a-z 0-9 _ - (Telegram rule).');
+    throw new Error('Invalid TELEGRAM_WEBHOOK_SECRET');
   }
+
+  const adminIds = String(env.ADMIN_TELEGRAM_IDS || '')
+    .split(',')
+    .map(value => value.trim())
+    .filter(value => /^\d+$/.test(value));
+
   return {
     port: Number(env.PORT || 3000),
-    // Defaults to the OS temp dir so read-only deployments (no write access to
-    // the app folder) still boot; set DATABASE_PATH for a persistent location.
-    databasePath: env.DATABASE_PATH || path.join(os.tmpdir(), 'data.sqlite'),
-    publicUrl: (env.PUBLIC_URL || '').replace(/\/+$/, ''),
+
+    databasePath:
+      env.DATABASE_PATH ||
+      path.join(os.tmpdir(), 'oceanworkers.sqlite'),
+
+    publicUrl: String(env.PUBLIC_URL || '').replace(/\/+$/, ''),
+
     botToken: env.TELEGRAM_BOT_TOKEN,
+
     webhookSecret: env.TELEGRAM_WEBHOOK_SECRET,
+
     initDataMaxAge: Number(env.INIT_DATA_MAX_AGE || 3600),
-    currencyName: env.CURRENCY_NAME || 'Coins',
-    appId: env.MOONETIX_APP_ID,
-    linkSalt: env.MOONETIX_LINK_SALT,
-    postbackKey: env.MOONETIX_POSTBACK_KEY,
+
+    adminTelegramIds: adminIds,
+
+    currencyName: 'Pearls',
+
+    pearlsPerUsd: 100,
+
+    checkinReward: Number(env.CHECKIN_REWARD || 10),
+
+    minimumWithdrawal: Number(env.MINIMUM_WITHDRAWAL || 500),
+
+    moonetix: {
+      enabled: Boolean(
+        env.MOONETIX_APP_ID &&
+        env.MOONETIX_LINK_SALT &&
+        env.MOONETIX_POSTBACK_KEY
+      ),
+
+      appId: env.MOONETIX_APP_ID || '',
+      linkSalt: env.MOONETIX_LINK_SALT || '',
+      postbackKey: env.MOONETIX_POSTBACK_KEY || ''
+    }
   };
 }
 
