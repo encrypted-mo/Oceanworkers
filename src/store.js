@@ -11,7 +11,22 @@ function openStore(databasePath) {
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
+  `);
 
+  function columns(table) {
+    return db.prepare(`PRAGMA table_info(${table})`).all()
+      .map(column => column.name);
+  }
+
+  function ensureColumn(table, name, definition) {
+    if (!columns(table).includes(name)) {
+      db.exec(
+        `ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`
+      );
+    }
+  }
+
+  db.exec(`
     CREATE TABLE IF NOT EXISTS accounts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       telegram_id TEXT NOT NULL UNIQUE,
@@ -108,6 +123,16 @@ function openStore(databasePath) {
       UNIQUE(account_id, checkin_date)
     );
 
+    CREATE TABLE IF NOT EXISTS moonetix_transactions (
+      transaction_id TEXT PRIMARY KEY,
+      account_id INTEGER NOT NULL REFERENCES accounts(id),
+      reward_micro INTEGER NOT NULL,
+      status INTEGER NOT NULL CHECK(status IN (1, 2)),
+      offer_name TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_tasks_active
       ON tasks(active, category);
 
@@ -122,242 +147,52 @@ function openStore(databasePath) {
 
     CREATE INDEX IF NOT EXISTS idx_withdrawals_status
       ON withdrawals(status);
+
+    CREATE INDEX IF NOT EXISTS idx_referrals_referrer
+      ON referrals(referrer_id);
   `);
 
-  const statements = {
-    accountByTelegram: db.prepare(
-      'SELECT * FROM accounts WHERE telegram_id = ?'
-    ),
+  // Upgrade older versions without deleting existing records.
+  ensureColumn('accounts', 'age_confirmed_at', 'TEXT');
+  ensureColumn('accounts', 'balance_micro', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('accounts', 'total_earned_micro', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('accounts', 'oxygen', 'INTEGER NOT NULL DEFAULT 100');
+  ensureColumn('accounts', 'experience', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('accounts', 'level', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('accounts', 'referred_by', 'INTEGER REFERENCES accounts(id)');
+  ensureColumn('accounts', 'created_at', 'TEXT');
 
-    accountById: db.prepare(
-      'SELECT * FROM accounts WHERE id = ?'
-    ),
+  ensureColumn('tasks', 'category', "TEXT NOT NULL DEFAULT 'general'");
+  ensureColumn('tasks', 'type', "TEXT NOT NULL DEFAULT 'standard'");
+  ensureColumn('tasks', 'instructions', 'TEXT');
+  ensureColumn('tasks', 'proof_type', "TEXT NOT NULL DEFAULT 'text'");
+  ensureColumn('tasks', 'external_url', 'TEXT');
+  ensureColumn('tasks', 'capacity', 'INTEGER');
+  ensureColumn('tasks', 'claimed_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('tasks', 'active', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('tasks', 'starts_at', 'TEXT');
+  ensureColumn('tasks', 'ends_at', 'TEXT');
+  ensureColumn('tasks', 'created_at', 'TEXT');
 
-    insertAccount: db.prepare(`
-      INSERT INTO accounts (
-        telegram_id,
-        username,
-        first_name
-      )
-      VALUES (?, ?, ?)
-      ON CONFLICT(telegram_id) DO NOTHING
-    `),
+  ensureColumn('task_claims', 'status', "TEXT NOT NULL DEFAULT 'claimed'");
+  ensureColumn('task_claims', 'claimed_at', 'TEXT');
 
-    updateTelegramProfile: db.prepare(`
-      UPDATE accounts
-      SET username = ?, first_name = ?
-      WHERE telegram_id = ?
-    `),
+  ensureColumn('submissions', 'status', "TEXT NOT NULL DEFAULT 'pending'");
+  ensureColumn('submissions', 'reviewed_by', 'TEXT');
+  ensureColumn('submissions', 'review_note', 'TEXT');
+  ensureColumn('submissions', 'submitted_at', 'TEXT');
+  ensureColumn('submissions', 'reviewed_at', 'TEXT');
 
-    tasks: db.prepare(`
-      SELECT *
-      FROM tasks
-      WHERE active = 1
-        AND (starts_at IS NULL OR starts_at <= CURRENT_TIMESTAMP)
-        AND (ends_at IS NULL OR ends_at > CURRENT_TIMESTAMP)
-        AND (capacity IS NULL OR claimed_count < capacity)
-      ORDER BY created_at DESC
-    `),
+  ensureColumn('withdrawals', 'status', "TEXT NOT NULL DEFAULT 'pending'");
+  ensureColumn('withdrawals', 'transaction_reference', 'TEXT');
+  ensureColumn('withdrawals', 'admin_note', 'TEXT');
+  ensureColumn('withdrawals', 'updated_at', 'TEXT');
 
-    taskById: db.prepare(
-      'SELECT * FROM tasks WHERE id = ?'
-    ),
+  ensureColumn('referrals', 'reward_micro', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('referrals', 'status', "TEXT NOT NULL DEFAULT 'registered'");
+  ensureColumn('referrals', 'created_at', 'TEXT');
 
-    insertTask: db.prepare(`
-      INSERT INTO tasks (
-        title, description, category, type,
-        reward_micro, instructions, proof_type,
-        external_url, capacity, starts_at, ends_at
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `),
-
-    insertClaim: db.prepare(`
-      INSERT INTO task_claims (task_id, account_id)
-      VALUES (?, ?)
-    `),
-
-    claimByTaskAndUser: db.prepare(`
-      SELECT *
-      FROM task_claims
-      WHERE task_id = ? AND account_id = ?
-    `),
-
-    updateClaimStatus: db.prepare(`
-      UPDATE task_claims
-      SET status = ?
-      WHERE id = ?
-    `),
-
-    increaseClaimed: db.prepare(`
-      UPDATE tasks
-      SET claimed_count = claimed_count + 1
-      WHERE id = ?
-    `),
-
-    insertSubmission: db.prepare(`
-      INSERT INTO submissions (
-        claim_id, account_id, task_id, proof
-      )
-      VALUES (?, ?, ?, ?)
-    `),
-
-    submissionById: db.prepare(
-      'SELECT * FROM submissions WHERE id = ?'
-    ),
-
-    updateSubmission: db.prepare(`
-      UPDATE submissions
-      SET status = ?, reviewed_by = ?,
-          review_note = ?, reviewed_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND status = 'pending'
-    `),
-
-    pendingSubmissions: db.prepare(`
-      SELECT s.*, a.telegram_id, a.username,
-             a.first_name, t.title AS task_title,
-             t.reward_micro
-      FROM submissions s
-      JOIN accounts a ON a.id = s.account_id
-      JOIN tasks t ON t.id = s.task_id
-      WHERE s.status = 'pending'
-      ORDER BY s.submitted_at ASC
-    `),
-
-    addBalance: db.prepare(`
-      UPDATE accounts
-      SET balance_micro = balance_micro + ?,
-          total_earned_micro = total_earned_micro + ?
-      WHERE id = ?
-    `),
-
-    subtractBalance: db.prepare(`
-      UPDATE accounts
-      SET balance_micro = balance_micro - ?
-      WHERE id = ? AND balance_micro >= ?
-    `),
-
-    ledger: db.prepare(`
-      INSERT INTO ledger (
-        account_id, type, amount_micro,
-        reference, description
-      )
-      VALUES (?, ?, ?, ?, ?)
-    `),
-
-    ledgerHistory: db.prepare(`
-      SELECT *
-      FROM ledger
-      WHERE account_id = ?
-      ORDER BY id DESC
-      LIMIT ?
-    `),
-
-    insertWithdrawal: db.prepare(`
-      INSERT INTO withdrawals (
-        account_id, amount_micro, network, address
-      )
-      VALUES (?, ?, ?, ?)
-    `),
-
-    withdrawalById: db.prepare(
-      'SELECT * FROM withdrawals WHERE id = ?'
-    ),
-
-    pendingWithdrawals: db.prepare(`
-      SELECT w.*, a.telegram_id, a.username,
-             a.first_name
-      FROM withdrawals w
-      JOIN accounts a ON a.id = w.account_id
-      WHERE w.status = 'pending'
-      ORDER BY w.created_at ASC
-    `),
-
-    updateWithdrawal: db.prepare(`
-      UPDATE withdrawals
-      SET status = ?,
-          transaction_reference = ?,
-          admin_note = ?,
-          updated_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND status = 'pending'
-    `),
-
-    checkinToday: db.prepare(`
-      SELECT *
-      FROM checkins
-      WHERE account_id = ? AND checkin_date = ?
-    `),
-
-    insertCheckin: db.prepare(`
-      INSERT INTO checkins (
-        account_id, checkin_date, reward_micro
-      )
-      VALUES (?, ?, ?)
-    `),
-
-    referralByUser: db.prepare(`
-      SELECT *
-      FROM referrals
-      WHERE referred_id = ?
-    `),
-
-    insertReferral: db.prepare(`
-      INSERT INTO referrals (
-        referrer_id, referred_id
-      )
-      VALUES (?, ?)
-      ON CONFLICT(referred_id) DO NOTHING
-    `),
-
-    referralStats: db.prepare(`
-      SELECT
-        COUNT(*) AS total,
-        COALESCE(SUM(reward_micro), 0) AS rewards
-      FROM referrals
-      WHERE referrer_id = ?
-    `),
-
-    referralList: db.prepare(`
-      SELECT r.*, a.username, a.first_name
-      FROM referrals r
-      JOIN accounts a ON a.id = r.referred_id
-      WHERE r.referrer_id = ?
-      ORDER BY r.id DESC
-      LIMIT 50
-    `),
-
-    confirmAge: db.prepare(`
-      UPDATE accounts
-      SET age_confirmed_at =
-        COALESCE(age_confirmed_at, CURRENT_TIMESTAMP)
-      WHERE id = ?
-    `),
-
-    updateProgress: db.prepare(`
-      UPDATE accounts
-      SET experience = experience + ?,
-          level = MAX(1, CAST((experience + ?) / 100 AS INTEGER) + 1)
-      WHERE id = ?
-    `),
-
-    getTransaction: db.prepare(`
-      SELECT *
-      FROM moonetix_transactions
-      WHERE transaction_id = ?
-    `)
-  };
-
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS moonetix_transactions (
-      transaction_id TEXT PRIMARY KEY,
-      account_id INTEGER NOT NULL REFERENCES accounts(id),
-      reward_micro INTEGER NOT NULL,
-      status INTEGER NOT NULL CHECK(status IN (1, 2)),
-      offer_name TEXT,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
+  ensureColumn('checkins', 'created_at', 'TEXT');
 
   function transaction(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -373,7 +208,12 @@ function openStore(databasePath) {
   }
 
   function addLedger(accountId, type, amount, reference, description) {
-    statements.ledger.run(
+    db.prepare(`
+      INSERT INTO ledger (
+        account_id, type, amount_micro, reference, description
+      )
+      VALUES (?, ?, ?, ?, ?)
+    `).run(
       accountId,
       type,
       amount,
@@ -382,39 +222,71 @@ function openStore(databasePath) {
     );
   }
 
+  const accountById = db.prepare(
+    'SELECT * FROM accounts WHERE id = ?'
+  );
+
+  const accountByTelegram = db.prepare(
+    'SELECT * FROM accounts WHERE telegram_id = ?'
+  );
+
+  const taskById = db.prepare(
+    'SELECT * FROM tasks WHERE id = ?'
+  );
+
   return {
     findOrCreateByTelegramId(telegramId, profile = {}) {
       const id = String(telegramId);
 
-      statements.insertAccount.run(
+      db.prepare(`
+        INSERT INTO accounts (telegram_id, username, first_name)
+        VALUES (?, ?, ?)
+        ON CONFLICT(telegram_id) DO NOTHING
+      `).run(
         id,
         profile.username || null,
         profile.first_name || null
       );
 
-      statements.updateTelegramProfile.run(
+      db.prepare(`
+        UPDATE accounts
+        SET username = ?, first_name = ?
+        WHERE telegram_id = ?
+      `).run(
         profile.username || null,
         profile.first_name || null,
         id
       );
 
-      return statements.accountByTelegram.get(id);
+      return accountByTelegram.get(id);
     },
 
     getAccount(id) {
-      return statements.accountById.get(id) || null;
+      return accountById.get(id) || null;
     },
 
     confirmAge(id) {
-      statements.confirmAge.run(id);
+      db.prepare(`
+        UPDATE accounts
+        SET age_confirmed_at =
+          COALESCE(age_confirmed_at, CURRENT_TIMESTAMP)
+        WHERE id = ?
+      `).run(id);
     },
 
     createTask(task) {
-      const result = statements.insertTask.run(
+      const result = db.prepare(`
+        INSERT INTO tasks (
+          title, description, category, type,
+          reward_micro, instructions, proof_type,
+          external_url, capacity, starts_at, ends_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
         task.title,
         task.description,
-        task.category,
-        task.type,
+        task.category || 'general',
+        task.type || 'standard',
         task.rewardMicro,
         task.instructions || null,
         task.proofType || 'text',
@@ -424,22 +296,46 @@ function openStore(databasePath) {
         task.endsAt || null
       );
 
-      return statements.taskById.get(Number(result.lastInsertRowid));
+      return taskById.get(Number(result.lastInsertRowid));
     },
 
     listTasks() {
-      return statements.tasks.all();
+      return db.prepare(`
+        SELECT *
+        FROM tasks
+        WHERE active = 1
+          AND (starts_at IS NULL OR starts_at <= CURRENT_TIMESTAMP)
+          AND (ends_at IS NULL OR ends_at > CURRENT_TIMESTAMP)
+          AND (capacity IS NULL OR claimed_count < capacity)
+        ORDER BY created_at DESC, id DESC
+      `).all();
     },
 
     getTask(id) {
-      return statements.taskById.get(id) || null;
+      return taskById.get(id) || null;
     },
 
     claimTask(taskId, accountId) {
       return transaction(() => {
-        const task = statements.taskById.get(taskId);
+        const task = taskById.get(taskId);
 
-        if (!task || !task.active) return { error: 'task_unavailable' };
+        if (!task || !task.active) {
+          return { error: 'task_unavailable' };
+        }
+
+        if (
+          task.starts_at &&
+          new Date(task.starts_at).getTime() > Date.now()
+        ) {
+          return { error: 'task_unavailable' };
+        }
+
+        if (
+          task.ends_at &&
+          new Date(task.ends_at).getTime() <= Date.now()
+        ) {
+          return { error: 'task_unavailable' };
+        }
 
         if (
           task.capacity !== null &&
@@ -448,16 +344,25 @@ function openStore(databasePath) {
           return { error: 'task_full' };
         }
 
-        const existing = statements.claimByTaskAndUser.get(
-          taskId,
-          accountId
-        );
+        const existing = db.prepare(`
+          SELECT id FROM task_claims
+          WHERE task_id = ? AND account_id = ?
+        `).get(taskId, accountId);
 
-        if (existing) return { error: 'already_claimed' };
+        if (existing) {
+          return { error: 'already_claimed' };
+        }
 
-        const result = statements.insertClaim.run(taskId, accountId);
+        const result = db.prepare(`
+          INSERT INTO task_claims (task_id, account_id)
+          VALUES (?, ?)
+        `).run(taskId, accountId);
 
-        statements.increaseClaimed.run(taskId);
+        db.prepare(`
+          UPDATE tasks
+          SET claimed_count = claimed_count + 1
+          WHERE id = ?
+        `).run(taskId);
 
         return {
           claim: {
@@ -483,20 +388,29 @@ function openStore(databasePath) {
           return { error: 'claim_not_submittable' };
         }
 
-        const task = statements.taskById.get(claim.task_id);
+        const task = taskById.get(claim.task_id);
 
         if (!task || !task.active) {
           return { error: 'task_unavailable' };
         }
 
-        const result = statements.insertSubmission.run(
+        const result = db.prepare(`
+          INSERT INTO submissions (
+            claim_id, account_id, task_id, proof
+          )
+          VALUES (?, ?, ?, ?)
+        `).run(
           claimId,
           accountId,
           claim.task_id,
           proof
         );
 
-        statements.updateClaimStatus.run('submitted', claimId);
+        db.prepare(`
+          UPDATE task_claims
+          SET status = 'submitted'
+          WHERE id = ? AND status = 'claimed'
+        `).run(claimId);
 
         return {
           submissionId: Number(result.lastInsertRowid)
@@ -506,30 +420,49 @@ function openStore(databasePath) {
 
     reviewSubmission({ submissionId, approved, adminId, note }) {
       return transaction(() => {
-        const submission = statements.submissionById.get(submissionId);
+        const submission = db.prepare(`
+          SELECT * FROM submissions WHERE id = ?
+        `).get(submissionId);
 
-        if (!submission) return { error: 'submission_not_found' };
+        if (!submission) {
+          return { error: 'submission_not_found' };
+        }
 
         if (submission.status !== 'pending') {
           return { error: 'already_reviewed' };
         }
 
-        const task = statements.taskById.get(submission.task_id);
+        const task = taskById.get(submission.task_id);
+
+        if (!task) {
+          return { error: 'task_not_found' };
+        }
 
         const status = approved ? 'approved' : 'rejected';
 
-        const update = statements.updateSubmission.run(
+        const updated = db.prepare(`
+          UPDATE submissions
+          SET status = ?,
+              reviewed_by = ?,
+              review_note = ?,
+              reviewed_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND status = 'pending'
+        `).run(
           status,
           String(adminId),
           note || null,
           submissionId
         );
 
-        if (update.changes !== 1) {
+        if (updated.changes !== 1) {
           return { error: 'already_reviewed' };
         }
 
-        statements.updateClaimStatus.run(
+        db.prepare(`
+          UPDATE task_claims
+          SET status = ?
+          WHERE id = ?
+        `).run(
           status,
           submission.claim_id
         );
@@ -537,7 +470,14 @@ function openStore(databasePath) {
         if (approved) {
           const reference = `task:${submissionId}`;
 
-          statements.addBalance.run(
+          db.prepare(`
+            UPDATE accounts
+            SET balance_micro = balance_micro + ?,
+                total_earned_micro = total_earned_micro + ?,
+                experience = experience + 10,
+                level = MAX(1, CAST((experience + 10) / 100 AS INTEGER) + 1)
+            WHERE id = ?
+          `).run(
             task.reward_micro,
             task.reward_micro,
             submission.account_id
@@ -550,12 +490,6 @@ function openStore(databasePath) {
             reference,
             `Completed task: ${task.title}`
           );
-
-          statements.updateProgress.run(
-            10,
-            10,
-            submission.account_id
-          );
         }
 
         return { status };
@@ -563,15 +497,34 @@ function openStore(databasePath) {
     },
 
     getPendingSubmissions() {
-      return statements.pendingSubmissions.all();
+      return db.prepare(`
+        SELECT s.*, a.telegram_id, a.username,
+               a.first_name, t.title AS task_title,
+               t.reward_micro
+        FROM submissions s
+        JOIN accounts a ON a.id = s.account_id
+        JOIN tasks t ON t.id = s.task_id
+        WHERE s.status = 'pending'
+        ORDER BY s.submitted_at ASC
+      `).all();
     },
 
     getWallet(accountId) {
-      const account = statements.accountById.get(accountId);
+      const account = accountById.get(accountId);
+
+      if (!account) return null;
+
+      const pending = db.prepare(`
+        SELECT COALESCE(SUM(t.reward_micro), 0) AS amount
+        FROM submissions s
+        JOIN tasks t ON t.id = s.task_id
+        WHERE s.account_id = ? AND s.status = 'pending'
+      `).get(accountId);
 
       return {
         balanceMicro: account.balance_micro,
         totalEarnedMicro: account.total_earned_micro,
+        pendingMicro: pending.amount,
         oxygen: account.oxygen,
         experience: account.experience,
         level: account.level
@@ -579,7 +532,13 @@ function openStore(databasePath) {
     },
 
     getLedger(accountId, limit = 50) {
-      return statements.ledgerHistory.all(
+      return db.prepare(`
+        SELECT *
+        FROM ledger
+        WHERE account_id = ?
+        ORDER BY id DESC
+        LIMIT ?
+      `).all(
         accountId,
         Math.min(Math.max(Number(limit) || 50, 1), 100)
       );
@@ -587,11 +546,18 @@ function openStore(databasePath) {
 
     requestWithdrawal({ accountId, amountMicro, network, address }) {
       return transaction(() => {
-        const account = statements.accountById.get(accountId);
+        if (
+          !Number.isSafeInteger(amountMicro) ||
+          amountMicro <= 0
+        ) {
+          return { error: 'invalid_amount' };
+        }
 
-        if (!account) return { error: 'account_not_found' };
-
-        const debit = statements.subtractBalance.run(
+        const debit = db.prepare(`
+          UPDATE accounts
+          SET balance_micro = balance_micro - ?
+          WHERE id = ? AND balance_micro >= ?
+        `).run(
           amountMicro,
           accountId,
           amountMicro
@@ -601,7 +567,12 @@ function openStore(databasePath) {
           return { error: 'insufficient_balance' };
         }
 
-        const result = statements.insertWithdrawal.run(
+        const result = db.prepare(`
+          INSERT INTO withdrawals (
+            account_id, amount_micro, network, address
+          )
+          VALUES (?, ?, ?, ?)
+        `).run(
           accountId,
           amountMicro,
           network,
@@ -623,7 +594,13 @@ function openStore(databasePath) {
     },
 
     getPendingWithdrawals() {
-      return statements.pendingWithdrawals.all();
+      return db.prepare(`
+        SELECT w.*, a.telegram_id, a.username, a.first_name
+        FROM withdrawals w
+        JOIN accounts a ON a.id = w.account_id
+        WHERE w.status = 'pending'
+        ORDER BY w.created_at ASC
+      `).all();
     },
 
     reviewWithdrawal({
@@ -633,9 +610,13 @@ function openStore(databasePath) {
       adminNote
     }) {
       return transaction(() => {
-        const withdrawal = statements.withdrawalById.get(withdrawalId);
+        const withdrawal = db.prepare(`
+          SELECT * FROM withdrawals WHERE id = ?
+        `).get(withdrawalId);
 
-        if (!withdrawal) return { error: 'withdrawal_not_found' };
+        if (!withdrawal) {
+          return { error: 'withdrawal_not_found' };
+        }
 
         if (withdrawal.status !== 'pending') {
           return { error: 'already_reviewed' };
@@ -645,21 +626,42 @@ function openStore(databasePath) {
           return { error: 'invalid_status' };
         }
 
-        const result = statements.updateWithdrawal.run(
+        if (
+          status === 'paid' &&
+          (
+            typeof transactionReference !== 'string' ||
+            transactionReference.trim().length < 8 ||
+            transactionReference.trim().length > 200
+          )
+        ) {
+          return { error: 'transaction_reference_required' };
+        }
+
+        const updated = db.prepare(`
+          UPDATE withdrawals
+          SET status = ?,
+              transaction_reference = ?,
+              admin_note = ?,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND status = 'pending'
+        `).run(
           status,
-          transactionReference || null,
+          status === 'paid' ? transactionReference.trim() : null,
           adminNote || null,
           withdrawalId
         );
 
-        if (result.changes !== 1) {
+        if (updated.changes !== 1) {
           return { error: 'already_reviewed' };
         }
 
         if (status === 'rejected') {
-          statements.addBalance.run(
+          db.prepare(`
+            UPDATE accounts
+            SET balance_micro = balance_micro + ?
+            WHERE id = ?
+          `).run(
             withdrawal.amount_micro,
-            0,
             withdrawal.account_id
           );
 
@@ -678,19 +680,43 @@ function openStore(databasePath) {
 
     dailyCheckin(accountId, rewardPearls, date) {
       return transaction(() => {
-        if (statements.checkinToday.get(accountId, date)) {
+        if (
+          !Number.isSafeInteger(rewardPearls) ||
+          rewardPearls <= 0
+        ) {
+          return { error: 'invalid_reward' };
+        }
+
+        const existing = db.prepare(`
+          SELECT id FROM checkins
+          WHERE account_id = ? AND checkin_date = ?
+        `).get(accountId, date);
+
+        if (existing) {
           return { error: 'already_checked_in' };
         }
 
         const rewardMicro = rewardPearls * MICRO;
 
-        statements.insertCheckin.run(
+        db.prepare(`
+          INSERT INTO checkins (
+            account_id, checkin_date, reward_micro
+          )
+          VALUES (?, ?, ?)
+        `).run(
           accountId,
           date,
           rewardMicro
         );
 
-        statements.addBalance.run(
+        db.prepare(`
+          UPDATE accounts
+          SET balance_micro = balance_micro + ?,
+              total_earned_micro = total_earned_micro + ?,
+              experience = experience + 2,
+              level = MAX(1, CAST((experience + 2) / 100 AS INTEGER) + 1)
+          WHERE id = ?
+        `).run(
           rewardMicro,
           rewardMicro,
           accountId
@@ -704,8 +730,6 @@ function openStore(databasePath) {
           'Daily check-in reward'
         );
 
-        statements.updateProgress.run(2, 2, accountId);
-
         return { rewardMicro };
       });
     },
@@ -714,32 +738,57 @@ function openStore(databasePath) {
       if (referrerId === referredId) return false;
 
       return transaction(() => {
-        const referred = statements.accountById.get(referredId);
-        const referrer = statements.accountById.get(referrerId);
+        const referrer = accountById.get(referrerId);
+        const referred = accountById.get(referredId);
 
-        if (!referred || !referrer || referred.referred_by) {
+        if (!referrer || !referred || referred.referred_by) {
+          return false;
+        }
+
+        const updated = db.prepare(`
+          UPDATE accounts
+          SET referred_by = ?
+          WHERE id = ? AND referred_by IS NULL
+        `).run(
+          referrerId,
+          referredId
+        );
+
+        if (updated.changes !== 1) {
           return false;
         }
 
         db.prepare(`
-          UPDATE accounts
-          SET referred_by = ?
-          WHERE id = ? AND referred_by IS NULL
-        `).run(referrerId, referredId);
-
-        statements.insertReferral.run(referrerId, referredId);
+          INSERT INTO referrals (referrer_id, referred_id)
+          VALUES (?, ?)
+        `).run(
+          referrerId,
+          referredId
+        );
 
         return true;
       });
     },
 
     getReferralStats(accountId) {
-      const stats = statements.referralStats.get(accountId);
+      const stats = db.prepare(`
+        SELECT COUNT(*) AS total,
+               COALESCE(SUM(reward_micro), 0) AS rewards
+        FROM referrals
+        WHERE referrer_id = ?
+      `).get(accountId);
 
       return {
         total: stats.total,
         rewardsMicro: stats.rewards,
-        referrals: statements.referralList.all(accountId)
+        referrals: db.prepare(`
+          SELECT r.*, a.username, a.first_name
+          FROM referrals r
+          JOIN accounts a ON a.id = r.referred_id
+          WHERE r.referrer_id = ?
+          ORDER BY r.id DESC
+          LIMIT 50
+        `).all(accountId)
       };
     },
 
@@ -751,12 +800,15 @@ function openStore(databasePath) {
       offerName
     }) {
       return transaction(() => {
-        const existing = statements.getTransaction.get(transactionId);
+        const existing = db.prepare(`
+          SELECT * FROM moonetix_transactions
+          WHERE transaction_id = ?
+        `).get(transactionId);
 
         if (status === 1) {
           if (existing) return 'duplicate';
 
-          const account = statements.accountById.get(accountId);
+          const account = accountById.get(accountId);
 
           if (!account) return 'unknown_user';
 
@@ -773,7 +825,12 @@ function openStore(databasePath) {
             offerName || null
           );
 
-          statements.addBalance.run(
+          db.prepare(`
+            UPDATE accounts
+            SET balance_micro = balance_micro + ?,
+                total_earned_micro = total_earned_micro + ?
+            WHERE id = ?
+          `).run(
             rewardMicro,
             rewardMicro,
             accountId
@@ -794,19 +851,27 @@ function openStore(databasePath) {
 
         if (existing.status === 2) return 'duplicate';
 
-        if (existing.account_id !== accountId) return 'user_mismatch';
+        if (existing.account_id !== accountId) {
+          return 'user_mismatch';
+        }
 
         db.prepare(`
           UPDATE moonetix_transactions
-          SET status = 2, updated_at = CURRENT_TIMESTAMP
+          SET status = 2,
+              updated_at = CURRENT_TIMESTAMP
           WHERE transaction_id = ?
         `).run(transactionId);
 
+        // A reversal can create a negative balance if the user
+        // has already withdrawn or spent the credited funds.
         db.prepare(`
           UPDATE accounts
           SET balance_micro = balance_micro - ?
           WHERE id = ?
-        `).run(existing.reward_micro, accountId);
+        `).run(
+          existing.reward_micro,
+          accountId
+        );
 
         addLedger(
           accountId,
