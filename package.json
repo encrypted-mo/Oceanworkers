@@ -5,11 +5,12 @@
   "private": true,
   "license": "MIT",
   "main": "src/server.js",
+  "packageManager": "npm@11.19.1",
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
-    "start": "node --env-file=.env --disable-warning=ExperimentalWarning src/server.js",
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server.js",
     "set-webhook": "node --env-file=.env scripts/set-webhook.js",
     "test": "node --disable-warning=ExperimentalWarning --test"
   }

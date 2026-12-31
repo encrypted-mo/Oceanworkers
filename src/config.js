@@ -1,5 +1,8 @@
 'use strict';
 
+const path = require('node:path');
+const os = require('node:os');
+
 const REQUIRED = [
   'TELEGRAM_BOT_TOKEN',
   'TELEGRAM_WEBHOOK_SECRET',
@@ -18,7 +21,9 @@ function loadConfig(env = process.env) {
   }
   return {
     port: Number(env.PORT || 3000),
-    databasePath: env.DATABASE_PATH || './data.sqlite',
+    // Defaults to the OS temp dir so read-only deployments (no write access to
+    // the app folder) still boot; set DATABASE_PATH for a persistent location.
+    databasePath: env.DATABASE_PATH || path.join(os.tmpdir(), 'data.sqlite'),
     publicUrl: (env.PUBLIC_URL || '').replace(/\/+$/, ''),
     botToken: env.TELEGRAM_BOT_TOKEN,
     webhookSecret: env.TELEGRAM_WEBHOOK_SECRET,
