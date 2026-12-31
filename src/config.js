@@ -3,6 +3,18 @@
 const path = require('node:path');
 const os = require('node:os');
 
+function positiveNumber(value, fallback, name) {
+  if (value === undefined || value === '') return fallback;
+
+  const number = Number(value);
+
+  if (!Number.isFinite(number) || number <= 0) {
+    throw new Error(`Invalid ${name}`);
+  }
+
+  return number;
+}
+
 function loadConfig(env = process.env) {
   const required = [
     'TELEGRAM_BOT_TOKEN',
@@ -26,20 +38,68 @@ function loadConfig(env = process.env) {
     .map(value => value.trim())
     .filter(value => /^\d+$/.test(value));
 
+  const botUsername = String(env.BOT_USERNAME || '')
+    .trim()
+    .replace(/^@/, '');
+
+  if (botUsername && !/^[A-Za-z0-9_]{5,32}$/.test(botUsername)) {
+    throw new Error('Invalid BOT_USERNAME');
+  }
+
+  const moonetixValues = [
+    env.MOONETIX_APP_ID,
+    env.MOONETIX_LINK_SALT,
+    env.MOONETIX_POSTBACK_KEY
+  ];
+
+  const moonetixConfigured = moonetixValues.every(Boolean);
+  const moonetixPartiallyConfigured =
+    moonetixValues.some(Boolean) && !moonetixConfigured;
+
+  if (moonetixPartiallyConfigured) {
+    throw new Error(
+      'Moonetix is partially configured. Set all three Moonetix variables or leave all three empty.'
+    );
+  }
+
+  const publicUrl = String(env.PUBLIC_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+
+  if (publicUrl) {
+    let parsed;
+
+    try {
+      parsed = new URL(publicUrl);
+    } catch {
+      throw new Error('Invalid PUBLIC_URL');
+    }
+
+    if (parsed.protocol !== 'https:') {
+      throw new Error('PUBLIC_URL must use HTTPS');
+    }
+  }
+
   return {
-    port: Number(env.PORT || 3000),
+    port: positiveNumber(env.PORT, 3000, 'PORT'),
 
     databasePath:
       env.DATABASE_PATH ||
       path.join(os.tmpdir(), 'oceanworkers.sqlite'),
 
-    publicUrl: String(env.PUBLIC_URL || '').replace(/\/+$/, ''),
+    publicUrl,
 
     botToken: env.TELEGRAM_BOT_TOKEN,
 
+    botUsername,
+
     webhookSecret: env.TELEGRAM_WEBHOOK_SECRET,
 
-    initDataMaxAge: Number(env.INIT_DATA_MAX_AGE || 3600),
+    initDataMaxAge: positiveNumber(
+      env.INIT_DATA_MAX_AGE,
+      3600,
+      'INIT_DATA_MAX_AGE'
+    ),
 
     adminTelegramIds: adminIds,
 
@@ -47,17 +107,20 @@ function loadConfig(env = process.env) {
 
     pearlsPerUsd: 100,
 
-    checkinReward: Number(env.CHECKIN_REWARD || 10),
+    checkinReward: positiveNumber(
+      env.CHECKIN_REWARD,
+      10,
+      'CHECKIN_REWARD'
+    ),
 
-    minimumWithdrawal: Number(env.MINIMUM_WITHDRAWAL || 500),
+    minimumWithdrawal: positiveNumber(
+      env.MINIMUM_WITHDRAWAL,
+      500,
+      'MINIMUM_WITHDRAWAL'
+    ),
 
     moonetix: {
-      enabled: Boolean(
-        env.MOONETIX_APP_ID &&
-        env.MOONETIX_LINK_SALT &&
-        env.MOONETIX_POSTBACK_KEY
-      ),
-
+      enabled: moonetixConfigured,
       appId: env.MOONETIX_APP_ID || '',
       linkSalt: env.MOONETIX_LINK_SALT || '',
       postbackKey: env.MOONETIX_POSTBACK_KEY || ''
