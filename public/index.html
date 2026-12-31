@@ -2,29 +2,339 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Earn</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#061b2a">
+  <meta name="description" content="Explore the Reef. Discover tasks. Collect Pearls.">
+  <title>Oceanworkers</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main>
-    <p class="hint" id="hello">Loading...</p>
-    <p class="balance"><span id="balance">-</span> <span id="currency"></span></p>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" data-page="reef">
+        <span class="brand-mark">O</span>
+        <span>OCEAN<span class="brand-light">WORKERS</span></span>
+      </a>
+      <button class="avatar" id="profile-button" type="button">OW</button>
+    </header>
 
-    <section id="age" hidden>
-      <p>Offers are for users aged 16 or older. Users under 18 need a parent's permission.</p>
-      <button id="confirm-age" type="button">I am 16 or older</button>
-    </section>
+    <main>
+      <section id="loading-screen" class="loading-screen">
+        <div class="loader"></div>
+        <p>Entering the ocean...</p>
+      </section>
 
-    <section id="earn-box" hidden>
-      <button id="earn" type="button" disabled>Earn</button>
-      <p class="hint">The offerwall opens in your browser. Turn off any VPN first. Rewards arrive here after an offer is confirmed.</p>
-    </section>
+      <section id="app-content" hidden>
+        <div class="welcome-row">
+          <div>
+            <p class="eyebrow">YOUR UNDERWATER ECONOMY</p>
+            <h1 id="greeting">Welcome back.</h1>
+          </div>
+          <span class="level-badge" id="level-badge">LEVEL 1</span>
+        </div>
 
-    <button id="refresh" type="button" class="secondary">Refresh balance</button>
-    <p class="hint" id="status" role="status"></p>
-  </main>
+        <section class="balance-card">
+          <div class="balance-card-top">
+            <span class="muted-label">AVAILABLE PEARLS</span>
+            <span class="live-dot">● LIVE BALANCE</span>
+          </div>
+          <div class="balance-number">
+            <span id="main-balance">0</span>
+            <span class="pearl-symbol">✦</span>
+          </div>
+          <div class="balance-bottom">
+            <span id="usd-value">≈ $0.00</span>
+            <span id="total-earned">Total earned: 0</span>
+          </div>
+          <div class="balance-decoration decoration-one"></div>
+          <div class="balance-decoration decoration-two"></div>
+        </section>
+
+        <div class="quick-stats">
+          <div class="stat-card">
+            <span class="stat-icon">◈</span>
+            <span class="stat-label">EXPERIENCE</span>
+            <strong id="experience">0 XP</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-icon">◉</span>
+            <span class="stat-label">OXYGEN</span>
+            <strong id="oxygen">100%</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-icon">⌁</span>
+            <span class="stat-label">LEVEL</span>
+            <strong id="level-number">1</strong>
+          </div>
+        </div>
+
+        <section id="page-reef" class="page active">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">THE HOME OF YOUR JOURNEY</p>
+              <h2>Your Reef</h2>
+            </div>
+            <span class="section-symbol">◉</span>
+          </div>
+
+          <div class="feature-card">
+            <div>
+              <span class="feature-tag">TODAY'S ACTIVITY</span>
+              <h3>Make every dive count.</h3>
+              <p>Discover opportunities, complete tasks and grow your Pearl balance.</p>
+              <button class="button button-primary" type="button" data-page="dive">
+                Explore tasks <span>→</span>
+              </button>
+            </div>
+            <div class="feature-art" aria-hidden="true">
+              <div class="art-orbit"></div>
+              <div class="art-pearl">✦</div>
+              <div class="art-bubble bubble-a"></div>
+              <div class="art-bubble bubble-b"></div>
+            </div>
+          </div>
+
+          <div class="section-heading compact-heading">
+            <div>
+              <p class="eyebrow">YOUR DAILY ROUTINE</p>
+              <h2>Daily check-in</h2>
+            </div>
+          </div>
+
+          <div class="checkin-card">
+            <div class="checkin-icon">✦</div>
+            <div class="checkin-copy">
+              <strong>Claim your daily Pearls</strong>
+              <span>Return every day to collect your reward.</span>
+            </div>
+            <button id="checkin-button" class="button button-small" type="button">
+              Claim
+            </button>
+          </div>
+
+          <div class="section-heading compact-heading">
+            <div>
+              <p class="eyebrow">GROW YOUR NETWORK</p>
+              <h2>Invite divers</h2>
+            </div>
+          </div>
+
+          <div class="referral-card">
+            <div>
+              <strong>Bring others into the ocean.</strong>
+              <p>Share your invitation link and track your referrals.</p>
+            </div>
+            <button class="button button-secondary" type="button" data-page="referrals">
+              View referrals →
+            </button>
+          </div>
+        </section>
+
+        <section id="page-dive" class="page">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">FIND YOUR NEXT OPPORTUNITY</p>
+              <h2>The Dive</h2>
+            </div>
+            <span class="section-symbol">⌁</span>
+          </div>
+
+          <p class="section-description">
+            Explore available tasks and earn Pearls when your work is approved.
+          </p>
+
+          <div class="filter-row" id="task-filters">
+            <button class="filter active" data-filter="all" type="button">All tasks</button>
+            <button class="filter" data-filter="standard" type="button">Tasks</button>
+            <button class="filter" data-filter="oyster" type="button">Oysters</button>
+          </div>
+
+          <div id="task-list" class="task-list">
+            <div class="empty-state">Loading available tasks...</div>
+          </div>
+        </section>
+
+        <section id="page-wallet" class="page">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">YOUR PEARL RESERVES</p>
+              <h2>Wallet</h2>
+            </div>
+            <span class="section-symbol">◈</span>
+          </div>
+
+          <div class="wallet-summary">
+            <span class="muted-label">AVAILABLE BALANCE</span>
+            <strong><span id="wallet-balance">0</span> <small>Pearls</small></strong>
+            <span id="wallet-usd">≈ $0.00</span>
+          </div>
+
+          <div class="withdraw-panel">
+            <h3>Withdraw Pearls</h3>
+            <p>Submit a withdrawal request for manual processing.</p>
+
+            <form id="withdraw-form">
+              <label for="withdraw-amount">Amount in Pearls</label>
+              <input id="withdraw-amount" type="number" min="500" step="0.000001"
+                placeholder="Minimum 500" required>
+
+              <label for="withdraw-network">Network</label>
+              <select id="withdraw-network" required>
+                <option value="BEP20">USDT · BEP20</option>
+                <option value="TRC20">USDT · TRC20</option>
+              </select>
+
+              <label for="withdraw-address">Wallet address</label>
+              <input id="withdraw-address" type="text" maxlength="150"
+                placeholder="Enter your receiving address" required>
+
+              <p class="form-note">
+                Check your network and address carefully. A request is not a completed payment.
+              </p>
+
+              <button class="button button-primary button-full" type="submit">
+                Request withdrawal
+              </button>
+            </form>
+          </div>
+
+          <div class="section-heading compact-heading">
+            <div>
+              <p class="eyebrow">YOUR ACCOUNT ACTIVITY</p>
+              <h2>Transactions</h2>
+            </div>
+          </div>
+
+          <div id="transaction-list" class="transaction-list">
+            <div class="empty-state">Loading transactions...</div>
+          </div>
+        </section>
+
+        <section id="page-referrals" class="page">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">BUILD YOUR CREW</p>
+              <h2>Referrals</h2>
+            </div>
+            <span class="section-symbol">⌘</span>
+          </div>
+
+          <div class="referral-total">
+            <span class="muted-label">TOTAL INVITATIONS</span>
+            <strong id="referral-count">0</strong>
+            <p>People who joined through your referral link.</p>
+          </div>
+
+          <div class="referral-link-box">
+            <span class="muted-label">YOUR INVITATION LINK</span>
+            <p id="referral-link">Loading your link...</p>
+            <button class="button button-primary button-full" id="copy-referral" type="button">
+              Copy invitation link
+            </button>
+          </div>
+
+          <div class="section-heading compact-heading">
+            <div>
+              <p class="eyebrow">YOUR NETWORK</p>
+              <h2>Recent referrals</h2>
+            </div>
+          </div>
+
+          <div id="referral-list" class="transaction-list">
+            <div class="empty-state">Loading referrals...</div>
+          </div>
+        </section>
+
+        <section id="page-admin" class="page">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">PLATFORM MANAGEMENT</p>
+              <h2>Admin centre</h2>
+            </div>
+            <span class="section-symbol">⚙</span>
+          </div>
+
+          <div class="admin-panel">
+            <h3>Create a task</h3>
+            <form id="create-task-form">
+              <label for="task-title">Task title</label>
+              <input id="task-title" maxlength="120" required>
+
+              <label for="task-description">Description</label>
+              <textarea id="task-description" maxlength="1000" required></textarea>
+
+              <label for="task-category">Category</label>
+              <input id="task-category" maxlength="40" placeholder="General">
+
+              <label for="task-type">Task type</label>
+              <select id="task-type">
+                <option value="standard">Standard task</option>
+                <option value="oyster">Oyster</option>
+              </select>
+
+              <label for="task-reward">Reward in Pearls</label>
+              <input id="task-reward" type="number" min="0.000001" step="0.000001" required>
+
+              <label for="task-instructions">Instructions</label>
+              <textarea id="task-instructions" maxlength="2000"></textarea>
+
+              <label for="task-proof">Proof type</label>
+              <select id="task-proof">
+                <option value="text">Text proof</option>
+                <option value="url">URL proof</option>
+              </select>
+
+              <label for="task-url">External task URL (optional)</label>
+              <input id="task-url" type="url" maxlength="500">
+
+              <label for="task-capacity">Maximum claims (optional)</label>
+              <input id="task-capacity" type="number" min="1" step="1">
+
+              <button class="button button-primary button-full" type="submit">
+                Create task
+              </button>
+            </form>
+          </div>
+
+          <div class="admin-panel">
+            <h3>Pending submissions</h3>
+            <div id="admin-submissions" class="admin-list">Loading...</div>
+          </div>
+
+          <div class="admin-panel">
+            <h3>Pending withdrawals</h3>
+            <div id="admin-withdrawals" class="admin-list">Loading...</div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" id="bottom-nav" hidden>
+      <button class="nav-item active" data-page="reef" type="button">
+        <span>◉</span><small>Reef</small>
+      </button>
+      <button class="nav-item" data-page="dive" type="button">
+        <span>⌁</span><small>Dive</small>
+      </button>
+      <button class="nav-item" data-page="wallet" type="button">
+        <span>◈</span><small>Wallet</small>
+      </button>
+      <button class="nav-item" data-page="referrals" type="button">
+        <span>⌘</span><small>Invite</small>
+      </button>
+    </nav>
+  </div>
+
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <button class="modal-close" id="modal-close" type="button" aria-label="Close">×</button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
   <script src="/app.js"></script>
 </body>
 </html>
