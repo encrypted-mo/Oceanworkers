@@ -70,7 +70,7 @@ Put the server behind https (a reverse proxy or your host's TLS). Telegram only 
 | `MOONETIX_POSTBACK_KEY` | yes | none | Postback secret key from the Postback section of your offerwall. |
 | `PUBLIC_URL` | for `set-webhook` | none | Public https address of this server. Also used for the Open the app button. |
 | `PORT` | no | `3000` | HTTP port. |
-| `DATABASE_PATH` | no | `./data.sqlite` | SQLite file. |
+| `DATABASE_PATH` | no | OS temp dir | SQLite file. Defaults to `<tmp>/data.sqlite` so read-only hosts (like Prisma Compute) can boot. Set it to a persistent path to keep balances across restarts. |
 | `INIT_DATA_MAX_AGE` | no | `3600` | Oldest `initData` accepted, in seconds. |
 | `CURRENCY_NAME` | no | `Coins` | Currency name shown in the Mini App and bot replies. |
 
@@ -153,8 +153,7 @@ npx github:moonetix/postback-tester --preset moonetix \
 
 | What you see | Why, and the fix |
 | --- | --- |
-| `node: .env: not found` on `npm start` | `npm start` reads `.env` from the repo root. Run `cp .env.example .env` and fill it in. |
-| `Missing environment variables: ...` | One of the five required variables is empty. The message lists which. |
+| `Missing environment variables: ...` at start | One of the five required variables is empty. The message lists which. The server still listens and serves the Mini App page; API, webhook and postback routes answer `503 server_not_configured` until it is restarted with the variables set. |
 | `Set TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and an https PUBLIC_URL first.` | `npm run set-webhook` needs an `https://` `PUBLIC_URL`. Telegram rejects plain http. |
 | Page says "Open this app from Telegram." | It was opened in a normal browser, so there is no `initData`. Open it from the bot's menu button. |
 | `/api/session` answers `403 invalid_init_data` | `TELEGRAM_BOT_TOKEN` belongs to another bot, or `initData` is older than `INIT_DATA_MAX_AGE`. |

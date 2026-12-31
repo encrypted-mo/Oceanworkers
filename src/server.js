@@ -42,6 +42,24 @@ async function route(req, res, ctx) {
   const url = new URL(req.url, 'http://localhost');
   const { config, store, log } = ctx;
 
+  if (req.method === 'GET' && STATIC[url.pathname]) {
+    const [file, type] = STATIC[url.pathname];
+    const content = fs.readFileSync(path.join(PUBLIC_DIR, file));
+    res.writeHead(200, {
+      'Content-Type': type,
+      'Content-Security-Policy': CSP,
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Cache-Control': 'no-cache',
+    });
+    return res.end(content);
+  }
+
+  // Without the required variables the server still listens, so the deploy
+  // health check passes and the static Mini App is served; everything that
+  // needs a secret answers 503 until the process restarts with them set.
+  if (!config) return send(res, 503, { error: 'server_not_configured' });
+
   if (req.method === 'GET' && url.pathname === '/moonetix/postback') {
     const { code, body } = handlePostback(url.searchParams, { postbackKey: config.postbackKey, store, log });
     res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -82,19 +100,6 @@ async function route(req, res, ctx) {
       return send(res, 200, { url: link });
     }
     return send(res, 404, { error: 'not_found' });
-  }
-
-  if (req.method === 'GET' && STATIC[url.pathname]) {
-    const [file, type] = STATIC[url.pathname];
-    const content = fs.readFileSync(path.join(PUBLIC_DIR, file));
-    res.writeHead(200, {
-      'Content-Type': type,
-      'Content-Security-Policy': CSP,
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-      'Cache-Control': 'no-cache',
-    });
-    return res.end(content);
   }
 
   send(res, 404, { error: 'not_found' });
@@ -148,10 +153,17 @@ function defaultLog(message, data) {
 }
 
 if (require.main === module) {
-  const config = loadConfig();
-  const store = openStore(config.databasePath);
-  createApp({ config, store }).listen(config.port, () => {
-    console.log(`Listening on port ${config.port}`);
+  let config = null;
+  try {
+    config = loadConfig();
+  } catch (err) {
+    console.error(err.message);
+    console.error('Starting unconfigured: the Mini App page is served, API routes answer 503 until the server restarts with the variables set.');
+  }
+  const store = config ? openStore(config.databasePath) : null;
+  const port = Number(process.env.PORT || 3000);
+  createApp({ config, store }).listen(port, () => {
+    console.log(`Listening on port ${port}${config ? '' : ' (unconfigured)'}`);
   });
 }
 
