@@ -14,8 +14,20 @@ function signInitData(fields, botToken = BOT_TOKEN) {
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([k, v]) => `${k}=${v}`)
     .join('\n');
-  const secret = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
-  params.set('hash', crypto.createHmac('sha256', secret).update(dataCheckString).digest('hex'));
+
+  const secret = crypto
+    .createHmac('sha256', 'WebAppData')
+    .update(botToken)
+    .digest();
+
+  params.set(
+    'hash',
+    crypto
+      .createHmac('sha256', secret)
+      .update(dataCheckString)
+      .digest('hex')
+  );
+
   return params.toString();
 }
 
@@ -34,33 +46,53 @@ const config = {
   databasePath: ':memory:',
   publicUrl: 'https://miniapp.example.com',
   botToken: BOT_TOKEN,
+  botUsername: 'MyEarnBot',
   webhookSecret: 'test_webhook_secret',
   initDataMaxAge: 3600,
-  currencyName: 'Coins',
-  appId: vectors.app_id,
-  linkSalt: vectors.link_salt,
-  postbackKey: vectors.postback_key,
+  adminTelegramIds: [],
+  currencyName: 'Pearls',
+  pearlsPerUsd: 100,
+  checkinReward: 10,
+  minimumWithdrawal: 500,
+
+  moonetix: {
+    enabled: true,
+    appId: vectors.app_id,
+    linkSalt: vectors.link_salt,
+    postbackKey: vectors.postback_key,
+  },
 };
 
 async function startServer() {
   const store = openStore(':memory:');
   const server = createApp({ config, store, log: () => {} });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  await new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+
   const base = `http://127.0.0.1:${server.address().port}`;
+
   return {
     base,
     store,
+
     async close() {
       await new Promise((resolve) => server.close(resolve));
       store.close();
     },
+
     post(path, body, headers = {}) {
       return fetch(base + path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...headers },
+        headers: {
+          'Content-Type': 'application/json',
+          ...headers,
+        },
         body: JSON.stringify(body),
       });
     },
+
     // Sends a postback URL from the fixtures to this server.
     postback(url) {
       const u = new URL(url);
@@ -69,4 +101,11 @@ async function startServer() {
   };
 }
 
-module.exports = { BOT_TOKEN, config, vectors, signInitData, launchFields, startServer };
+module.exports = {
+  BOT_TOKEN,
+  config,
+  vectors,
+  signInitData,
+  launchFields,
+  startServer,
+};
