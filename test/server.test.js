@@ -294,12 +294,17 @@ test('Mini App, bot and postbacks end to end', async (t) => {
       }
     };
 
-    const call = await (
-      await app.post('/telegram/webhook', update, headers)
-    ).json();
+    const res = await app.post(
+      '/telegram/webhook',
+      update,
+      headers
+    );
 
-    assert.equal(call.chat_id, -100123);
-    assert.equal(call.reply_markup, undefined);
+    assert.equal(res.status, 200);
+
+    const call = await res.json();
+
+    assert.deepEqual(call, {});
     assert.ok(!JSON.stringify(call).includes('wall.moonetix.com'));
   });
 
