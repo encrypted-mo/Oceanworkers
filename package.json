@@ -1,7 +1,7 @@
 {
   "name": "telegram-mini-app-offerwall",
   "version": "1.0.0",
-  "description": "Telegram Mini App with a Moonetix offerwall: server-side initData validation, signed links, postback crediting.",
+  "description": "Oceanworkers Telegram Mini App and microtask marketplace",
   "private": true,
   "license": "MIT",
   "main": "src/server.js",
@@ -12,6 +12,10 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server.js",
     "set-webhook": "node --env-file=.env scripts/set-webhook.js",
+    "db:setup": "node scripts/setup-database.js",
     "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
   }
 }
