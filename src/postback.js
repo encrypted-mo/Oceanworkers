@@ -4,7 +4,7 @@ const { postbackHash, safeEqual, parseAmount } = require('./moonetix');
 
 // Handles GET /moonetix/postback?user={user_id}&tx={transaction_id}&status={status}&reward={reward}&hash={hash}
 // Returns { code, body }. Only a stored change, or an event we deliberately skip, gets a 2xx.
-function handlePostback(params, { postbackKey, store, log = () => {} }) {
+async function handlePostback(params, { postbackKey, store, log = () => {} }) {
   const tx = params.get('tx') ?? '';
   const user = params.get('user') ?? '';
   const reward = params.get('reward') ?? '';
@@ -30,8 +30,9 @@ function handlePostback(params, { postbackKey, store, log = () => {} }) {
   }
 
   let result;
+
   try {
-    result = store.applyPostback({
+    result = await store.applyPostback({
       transactionId: tx,
       accountId: Number(user),
       rewardMicro,
