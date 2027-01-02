@@ -6,8 +6,19 @@ const path = require('node:path');
 
 const { loadConfig } = require('./config');
 const { openStore } = require('./store');
+const {
+  createPostgresPool,
+  checkPostgres
+} = require('./postgres');
+const {
+  createMarketplaceStore
+} = require('./marketplace-store');
 const { validateInitData } = require('./telegram');
-const { buildWallLink, safeEqual, formatAmount } = require('./moonetix');
+const {
+  buildWallLink,
+  safeEqual,
+  formatAmount
+} = require('./moonetix');
 const { handlePostback } = require('./postback');
 const { handleUpdate } = require('./bot');
 const { parseAmount, cleanText, MICRO } = require('./economy');
@@ -36,7 +47,9 @@ function createApp({ config, store, log = defaultLog }) {
     try {
       await route(req, res, { config, store, log });
     } catch (error) {
-      log('request error', { error: error.message });
+      log('request error', {
+        error: error.message
+      });
 
       if (!res.headersSent) {
         send(res, error.statusCode || 500, {
@@ -60,7 +73,9 @@ async function route(req, res, ctx) {
     const filePath = path.join(PUBLIC_DIR, file);
 
     if (!fs.existsSync(filePath)) {
-      return send(res, 404, { error: 'file_not_found' });
+      return send(res, 404, {
+        error: 'file_not_found'
+      });
     }
 
     const content = fs.readFileSync(filePath);
@@ -92,7 +107,7 @@ async function route(req, res, ctx) {
       });
     }
 
-    const result = handlePostback(url.searchParams, {
+    const result = await handlePostback(url.searchParams, {
       postbackKey: config.moonetix.postbackKey,
       store,
       log
@@ -114,12 +129,14 @@ async function route(req, res, ctx) {
       req.headers['x-telegram-bot-api-secret-token'] || '';
 
     if (!safeEqual(given, config.webhookSecret)) {
-      return send(res, 401, { error: 'unauthorized' });
+      return send(res, 401, {
+        error: 'unauthorized'
+      });
     }
 
     const update = await readJson(req);
 
-    const result = handleUpdate(update, {
+    const result = await handleUpdate(update, {
       config,
       store
     });
@@ -127,8 +144,13 @@ async function route(req, res, ctx) {
     return send(res, 200, result || {});
   }
 
-  if (req.method !== 'POST' || !url.pathname.startsWith('/api/')) {
-    return send(res, 404, { error: 'not_found' });
+  if (
+    req.method !== 'POST' ||
+    !url.pathname.startsWith('/api/')
+  ) {
+    return send(res, 404, {
+      error: 'not_found'
+    });
   }
 
   const body = await readJson(req);
@@ -136,7 +158,9 @@ async function route(req, res, ctx) {
   const launch = validateInitData(
     body.initData,
     config.botToken,
-    { maxAgeSeconds: config.initDataMaxAge }
+    {
+      maxAgeSeconds: config.initDataMaxAge
+    }
   );
 
   if (!launch) {
@@ -147,12 +171,22 @@ async function route(req, res, ctx) {
 
   const tgUser = launch.user;
 
-  const account = store.findOrCreateByTelegramId(
+  const account = await store.findOrCreateByTelegramId(
     tgUser.id,
     tgUser
   );
 
-  const accountId = account.id;
+  if (!account) {
+    return send(res, 500, {
+      error: 'account_unavailable'
+    });
+  }
+
+  const accountId = Number(account.id);
+
+  if (!Number.isSafeInteger(accountId) || accountId < 1) {
+    throw new Error('Invalid internal account ID');
+  }
 
   const isAdmin = config.adminTelegramIds.includes(
     String(tgUser.id)
@@ -162,16 +196,25 @@ async function route(req, res, ctx) {
     const match = /^ref_(\d+)$/.exec(launch.startParam);
 
     if (match) {
-      const referrer = store.getAccount(Number(match[1]));
+      const referrer = await store.getAccount(match[1]);
 
       if (referrer) {
-        store.registerReferral(referrer.id, accountId);
+        await store.registerReferral(
+          referrer.id,
+          accountId
+        );
       }
     }
   }
 
   if (url.pathname === '/api/session') {
-    const wallet = store.getWallet(accountId);
+    const wallet = await store.getWallet(accountId);
+
+    if (!wallet) {
+      return send(res, 404, {
+        error: 'wallet_not_found'
+      });
+    }
 
     return send(res, 200, {
       id: accountId,
@@ -200,7 +243,7 @@ async function route(req, res, ctx) {
       });
     }
 
-    store.confirmAge(accountId);
+    await store.confirmAge(accountId);
 
     return send(res, 200, {
       success: true
@@ -208,7 +251,7 @@ async function route(req, res, ctx) {
   }
 
   if (url.pathname === '/api/tasks') {
-    const tasks = store.listTasks();
+    const tasks = await store.listTasks();
 
     return send(res, 200, {
       tasks: tasks.map(task => ({
@@ -218,7 +261,7 @@ async function route(req, res, ctx) {
         category: task.category,
         type: task.type,
         reward: formatAmount(task.reward_micro),
-        rewardMicro: task.reward_micro,
+        rewardMicro: Number(task.reward_micro),
         instructions: task.instructions,
         proofType: task.proof_type,
         externalUrl: task.external_url,
@@ -243,7 +286,10 @@ async function route(req, res, ctx) {
       });
     }
 
-    const result = store.claimTask(taskId, accountId);
+    const result = await store.claimTask(
+      taskId,
+      accountId
+    );
 
     if (result.error) {
       return send(res, 409, result);
@@ -259,13 +305,17 @@ async function route(req, res, ctx) {
     const claimId = Number(body.claimId);
     const proof = cleanText(body.proof, 2000);
 
-    if (!Number.isSafeInteger(claimId) || claimId < 1 || !proof) {
+    if (
+      !Number.isSafeInteger(claimId) ||
+      claimId < 1 ||
+      !proof
+    ) {
       return send(res, 400, {
         error: 'invalid_submission'
       });
     }
 
-    const result = store.submitTask({
+    const result = await store.submitTask({
       claimId,
       accountId,
       proof
@@ -283,8 +333,14 @@ async function route(req, res, ctx) {
   }
 
   if (url.pathname === '/api/wallet') {
-    const wallet = store.getWallet(accountId);
-    const ledger = store.getLedger(accountId);
+    const wallet = await store.getWallet(accountId);
+    const ledger = await store.getLedger(accountId);
+
+    if (!wallet) {
+      return send(res, 404, {
+        error: 'wallet_not_found'
+      });
+    }
 
     return send(res, 200, {
       balance: formatAmount(wallet.balanceMicro),
@@ -307,7 +363,7 @@ async function route(req, res, ctx) {
   if (url.pathname === '/api/check-in') {
     const date = new Date().toISOString().slice(0, 10);
 
-    const result = store.dailyCheckin(
+    const result = await store.dailyCheckin(
       accountId,
       config.checkinReward,
       date
@@ -319,12 +375,13 @@ async function route(req, res, ctx) {
 
     return send(res, 200, {
       success: true,
-      reward: config.checkinReward
+      reward: Number(result.rewardMicro || 0) / MICRO,
+      experienceAwarded: result.experienceAwarded || 0
     });
   }
 
   if (url.pathname === '/api/referrals') {
-    const stats = store.getReferralStats(accountId);
+    const stats = await store.getReferralStats(accountId);
 
     const link = config.botUsername
       ? `https://t.me/${config.botUsername}?start=ref_${accountId}`
@@ -334,7 +391,10 @@ async function route(req, res, ctx) {
       link,
       total: stats.total,
       referrals: stats.referrals.map(referral => ({
-        name: referral.first_name || referral.username || 'Oceanworker',
+        name:
+          referral.first_name ||
+          referral.username ||
+          'Oceanworker',
         status: referral.status,
         date: referral.created_at
       }))
@@ -369,7 +429,7 @@ async function route(req, res, ctx) {
       });
     }
 
-    const result = store.requestWithdrawal({
+    const result = await store.requestWithdrawal({
       accountId,
       amountMicro,
       network,
@@ -397,10 +457,17 @@ async function route(req, res, ctx) {
     if (url.pathname === '/api/admin/tasks') {
       const title = cleanText(body.title, 120);
       const description = cleanText(body.description, 1000);
-      const category = cleanText(body.category || 'general', 40);
+      const category = cleanText(
+        body.category || 'general',
+        40
+      );
       const instructions = cleanText(body.instructions, 2000);
-      const proofType = cleanText(body.proofType || 'text', 30);
-      const type = body.type === 'oyster' ? 'oyster' : 'standard';
+      const proofType = cleanText(
+        body.proofType || 'text',
+        30
+      );
+      const type =
+        body.type === 'oyster' ? 'oyster' : 'standard';
       const rewardMicro = parseAmount(body.reward);
 
       const capacity =
@@ -442,7 +509,13 @@ async function route(req, res, ctx) {
         });
       }
 
-      const task = store.createTask({
+      if (typeof store.createTask !== 'function') {
+        return send(res, 409, {
+          error: 'task_creation_requires_funded_campaign'
+        });
+      }
+
+      const task = await store.createTask({
         title,
         description,
         category,
@@ -462,7 +535,7 @@ async function route(req, res, ctx) {
 
     if (url.pathname === '/api/admin/submissions') {
       return send(res, 200, {
-        submissions: store.getPendingSubmissions()
+        submissions: await store.getPendingSubmissions()
       });
     }
 
@@ -479,10 +552,10 @@ async function route(req, res, ctx) {
         });
       }
 
-      const result = store.reviewSubmission({
+      const result = await store.reviewSubmission({
         submissionId,
         approved: body.decision === 'approve',
-        adminId: tgUser.id,
+        adminId: accountId,
         note: cleanText(body.note, 500)
       });
 
@@ -498,7 +571,7 @@ async function route(req, res, ctx) {
 
     if (url.pathname === '/api/admin/withdrawals') {
       return send(res, 200, {
-        withdrawals: store.getPendingWithdrawals()
+        withdrawals: await store.getPendingWithdrawals()
       });
     }
 
@@ -512,11 +585,15 @@ async function route(req, res, ctx) {
         });
       }
 
-      const result = store.reviewWithdrawal({
+      const result = await store.reviewWithdrawal({
         withdrawalId: Number(body.withdrawalId),
         status: body.decision,
-        transactionReference: cleanText(body.transactionReference, 200),
-        adminNote: cleanText(body.note, 500)
+        transactionReference: cleanText(
+          body.transactionReference,
+          200
+        ),
+        adminNote: cleanText(body.note, 500),
+        adminId: accountId
       });
 
       if (result.error) {
@@ -551,10 +628,14 @@ async function route(req, res, ctx) {
       appId: config.moonetix.appId,
       linkSalt: config.moonetix.linkSalt,
       userId: String(accountId),
-      subs: { sub1: 'oceanworkers' }
+      subs: {
+        sub1: 'oceanworkers'
+      }
     });
 
-    return send(res, 200, { url: link });
+    return send(res, 200, {
+      url: link
+    });
   }
 
   return send(res, 404, {
@@ -610,7 +691,11 @@ function readJson(req, limit = 16384) {
           Buffer.concat(chunks).toString('utf8') || '{}'
         );
 
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        if (
+          !parsed ||
+          typeof parsed !== 'object' ||
+          Array.isArray(parsed)
+        ) {
           throw new Error('invalid_json');
         }
 
@@ -636,35 +721,112 @@ function defaultLog(message, data) {
   );
 }
 
-if (require.main === module) {
-  let config;
-
-  try {
-    config = loadConfig();
-  } catch (error) {
-    console.error('Oceanworkers configuration error:', error.message);
-    process.exit(1);
-  }
-
+async function startServer() {
+  const config = loadConfig();
   let store;
 
   try {
-    store = openStore(config.databasePath);
+    if (config.postgres.enabled) {
+      const pool = createPostgresPool(config.postgres);
+
+      try {
+        const database = await checkPostgres(pool);
+
+        store = createMarketplaceStore(pool);
+
+        console.log(
+          `[oceanworkers] PostgreSQL connected: ${database.database}`
+        );
+      } catch (error) {
+        await pool.end();
+        throw error;
+      }
+    } else {
+      store = openStore(config.databasePath);
+      console.log('[oceanworkers] SQLite storage enabled');
+    }
   } catch (error) {
-    console.error('Oceanworkers database error:', error.message);
-    process.exit(1);
+    console.error(
+      'Oceanworkers database error:',
+      error.message
+    );
+    process.exitCode = 1;
+    return;
   }
 
-  createApp({ config, store }).listen(config.port, () => {
-    console.log(`Oceanworkers listening on port ${config.port}`);
+  const server = createApp({
+    config,
+    store
+  });
+
+  server.on('error', async error => {
+    console.error(
+      'Oceanworkers server error:',
+      error.message
+    );
+
+    if (store && typeof store.close === 'function') {
+      await store.close().catch(() => {});
+    }
+
+    process.exitCode = 1;
+  });
+
+  server.listen(config.port, () => {
+    console.log(
+      `Oceanworkers listening on port ${config.port}`
+    );
+
+    console.log(
+      `Storage: ${config.postgres.enabled ? 'PostgreSQL' : 'SQLite'}`
+    );
+
     console.log(
       `Moonetix: ${config.moonetix.enabled ? 'enabled' : 'disabled'}`
     );
+  });
+
+  let shuttingDown = false;
+
+  async function shutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+
+    console.log(`Oceanworkers shutting down (${signal})`);
+
+    server.close(async () => {
+      try {
+        if (store && typeof store.close === 'function') {
+          await store.close();
+        }
+      } catch (error) {
+        console.error(
+          'Database shutdown error:',
+          error.message
+        );
+      }
+
+      process.exit(0);
+    });
+  }
+
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
+}
+
+if (require.main === module) {
+  startServer().catch(error => {
+    console.error(
+      'Oceanworkers startup error:',
+      error.message
+    );
+    process.exitCode = 1;
   });
 }
 
 module.exports = {
   createApp,
   route,
-  readJson
+  readJson,
+  startServer
 };
