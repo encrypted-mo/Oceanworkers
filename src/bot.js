@@ -1,6 +1,6 @@
 'use strict';
 
-function handleUpdate(update, { config, store }) {
+async function handleUpdate(update, { config, store }) {
   const message = update && update.message;
 
   if (
@@ -30,7 +30,7 @@ function handleUpdate(update, { config, store }) {
 
   const user = message.from;
 
-  const account = store.findOrCreateByTelegramId(
+  const account = await store.findOrCreateByTelegramId(
     user.id,
     user
   );
@@ -56,7 +56,7 @@ function handleUpdate(update, { config, store }) {
   }
 
   if (command === '/balance') {
-    const wallet = store.getWallet(account.id);
+    const wallet = await store.getWallet(account.id);
 
     return reply(
       message,
@@ -66,7 +66,7 @@ function handleUpdate(update, { config, store }) {
   }
 
   if (command === '/referrals') {
-    const stats = store.getReferralStats(account.id);
+    const stats = await store.getReferralStats(account.id);
 
     return reply(
       message,
