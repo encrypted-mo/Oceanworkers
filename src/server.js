@@ -28,16 +28,17 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/reef-3d.js': ['reef-3d.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/ocean-design.css': ['ocean-design.css', 'text/css; charset=utf-8']
 };
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' https://telegram.org",
+  "script-src 'self' https://telegram.org https://cdn.jsdelivr.net",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
-  "connect-src 'self'",
+  "connect-src 'self' https://cdn.jsdelivr.net",
   "base-uri 'none'",
   "form-action 'self'",
   "frame-ancestors 'self' https://web.telegram.org"
