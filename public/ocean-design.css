@@ -367,7 +367,8 @@ h2 {
   opacity: 1;
 }
 
-/* Keep the CSS reef as a fallback if WebGL cannot start. */
+/* CSS reef fallback */
+
 .reef-scene.reef-3d-ready .scene-sunlight,
 .reef-scene.reef-3d-ready .scene-rays,
 .reef-scene.reef-3d-ready .scene-bubble,
@@ -1163,5 +1164,113 @@ select:focus-visible {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
+  }
+}
+
+/* ==========================================================
+   REEF GAME PRESENTATION — BATCH 2
+   ========================================================== */
+
+.reef-world {
+  border-radius: 28px;
+  border-color: rgba(120, 235, 226, .28);
+  background: linear-gradient(155deg, #10495a 0%, #092b40 72%, #061d30 100%);
+  box-shadow:
+    0 24px 55px rgba(0, 0, 0, .32),
+    0 0 35px rgba(34, 196, 190, .08),
+    inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+
+.reef-world-header {
+  min-height: 104px;
+  padding: 20px 20px 17px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(71, 220, 204, .13), transparent 48%),
+    linear-gradient(110deg, rgba(15, 65, 81, .98), rgba(8, 43, 61, .96));
+}
+
+.reef-world-header .eyebrow {
+  margin-bottom: 7px;
+  color: #9acbd0;
+}
+
+.reef-world-header h2 {
+  font-size: 27px;
+  letter-spacing: -.9px;
+}
+
+.reef-scene {
+  height: clamp(430px, 112vw, 510px);
+  min-height: 430px;
+  background:
+    radial-gradient(ellipse at 50% 32%, rgba(62, 220, 201, .22), transparent 52%),
+    linear-gradient(180deg, #146079 0%, #0c526a 34%, #0b4059 67%, #07505a 100%);
+}
+
+.reef-scene.reef-3d-ready {
+  background: #073b50;
+}
+
+.reef-scene.reef-3d-ready::before {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  left: 16px;
+  padding: 8px 11px;
+  border: 1px solid rgba(165, 255, 237, .2);
+  border-radius: 20px;
+  color: rgba(207, 255, 246, .86);
+  background: rgba(3, 30, 46, .42);
+  backdrop-filter: blur(12px);
+  content: "✦  OYSTER SANCTUARY";
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 1.35px;
+  pointer-events: none;
+}
+
+.reef-scene.reef-3d-ready::after {
+  position: absolute;
+  z-index: 2;
+  right: 15px;
+  bottom: 16px;
+  padding: 7px 10px;
+  border: 1px solid rgba(165, 255, 237, .16);
+  border-radius: 18px;
+  color: rgba(207, 255, 246, .68);
+  background: rgba(3, 30, 46, .34);
+  content: "REEF ZONE 01";
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  pointer-events: none;
+}
+
+.reef-scene.reef-3d-ready .reef-centerpiece {
+  display: none !important;
+}
+
+.reef-world-footer {
+  min-height: 43px;
+  padding: 13px 16px;
+  color: #a0cbd0;
+  background: linear-gradient(90deg, rgba(4, 29, 43, .96), rgba(7, 42, 54, .96));
+}
+
+@media (max-width: 380px) {
+  .reef-scene {
+    height: 430px;
+  }
+
+  .reef-world-header {
+    min-height: 92px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reef-scene *,
+  .reef-world * {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
