@@ -28,7 +28,8 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
-  '/style.css': ['style.css', 'text/css; charset=utf-8']
+  '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/ocean-design.css': ['ocean-design.css', 'text/css; charset=utf-8']
 };
 
 const CSP = [
@@ -766,7 +767,14 @@ async function startServer() {
     );
 
     if (store && typeof store.close === 'function') {
-      await store.close().catch(() => {});
+      try {
+        await Promise.resolve(store.close());
+      } catch (closeError) {
+        console.error(
+          'Database shutdown error:',
+          closeError.message
+        );
+      }
     }
 
     process.exitCode = 1;
@@ -797,7 +805,7 @@ async function startServer() {
     server.close(async () => {
       try {
         if (store && typeof store.close === 'function') {
-          await store.close();
+          await Promise.resolve(store.close());
         }
       } catch (error) {
         console.error(
