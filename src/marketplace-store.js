@@ -29,7 +29,7 @@ async function ledgerAccount(client, { code, ownerType, ownerId = 0 }) {
     `INSERT INTO ledger_accounts (code, owner_type, owner_id, normal_side)
      VALUES ($1, $2, $3, $4)
      ON CONFLICT (code, owner_type, owner_id, currency) DO NOTHING`,
-    [code, ownerType, String(ownerId), code === 'platform_cash' ? 'debit' : 'credit']
+    [code, ownerType, String(ownerId), ['platform_cash', 'provider_receivable'].includes(code) ? 'debit' : 'credit']
   );
   const found = await client.query(
     `SELECT id FROM ledger_accounts
@@ -427,22 +427,31 @@ function createMarketplaceStore(pool) {
         const workerAvailableId = await ledgerAccount(client, { code: 'worker_available', ownerType: 'user', ownerId: accountId });
         const workerPendingId = await ledgerAccount(client, { code: 'worker_pending', ownerType: 'user', ownerId: accountId });
         const available = await accountBalance(client, workerAvailableId);
-        const pending = await client.query(
+        const taskPending = await client.query(
           `SELECT COALESCE(SUM(c.reward_micro), 0)::text AS amount
-             FROM task_submissions s JOIN campaigns c ON c.id = s.campaign_id
+             FROM task_submissions s
+             JOIN campaigns c ON c.id = s.campaign_id
             WHERE s.account_id = $1 AND s.status = 'pending'`,
           [idValue(accountId)]
         );
+        const providerPending = await accountBalance(client, workerPendingId);
+        const pendingMicro = BigInt(taskPending.rows[0].amount) + providerPending;
         const earned = await client.query(
           `SELECT COALESCE(-SUM(p.amount_micro), 0)::text AS amount
-             FROM journal_postings p JOIN journal_transactions t ON t.id = p.transaction_id
-            WHERE p.ledger_account_id = $1 AND t.transaction_type = 'task_reward'`,
-          [workerAvailableId]
+             FROM journal_postings p
+             JOIN journal_transactions t ON t.id = p.transaction_id
+            WHERE p.ledger_account_id IN ($1, $2)
+              AND t.transaction_type IN (
+                'task_reward',
+                'offerwall_reward_pending',
+                'offerwall_reversal'
+              )`,
+          [workerAvailableId, workerPendingId]
         );
         return {
           balanceMicro: asSafeNumber(available, 'worker balance'),
           totalEarnedMicro: asSafeNumber(earned.rows[0].amount, 'total earned'),
-          pendingMicro: asSafeNumber(pending.rows[0].amount, 'pending rewards'),
+          pendingMicro: asSafeNumber(pendingMicro, 'pending rewards'),
           oxygen: account.oxygen,
           experience: account.experience,
           level: account.level
@@ -460,7 +469,7 @@ function createMarketplaceStore(pool) {
            JOIN journal_transactions t ON t.id = p.transaction_id
            JOIN ledger_accounts la ON la.id = p.ledger_account_id
           WHERE la.owner_type = 'user' AND la.owner_id = $1
-            AND la.code IN ('worker_available', 'advertiser_available')
+            AND la.code IN ('worker_available', 'worker_pending', 'advertiser_available')
           ORDER BY t.id DESC LIMIT $2`,
         [idValue(accountId), Math.min(Math.max(Number(limit) || 50, 1), 100)]
       );
@@ -601,6 +610,253 @@ function createMarketplaceStore(pool) {
         [idValue(accountId)]
       );
       return { total: result.rowCount, rewardsMicro: 0, referrals: result.rows };
+    },
+
+    async applyPostback({
+      transactionId,
+      accountId,
+      rewardMicro,
+      status,
+      offerName
+    }) {
+      const tx = String(transactionId || '');
+      const account = idValue(accountId, 'account id');
+      const reward = BigInt(rewardMicro);
+
+      if (!tx || tx.length > 191) {
+        throw new TypeError('Invalid provider transaction ID');
+      }
+      if (reward < 0n || reward > 9007199254740991n) {
+        return 'invalid_reward';
+      }
+      if (status !== 1 && status !== 2) {
+        return 'invalid_status';
+      }
+
+      const cleanOffer = String(offerName || '').trim().slice(0, 200);
+
+      return withTransaction(pool, async client => {
+        // Serialize all callbacks for this provider transaction.
+        await client.query(
+          `SELECT pg_advisory_xact_lock(hashtext('moonetix'), hashtext($1))`,
+          [tx]
+        );
+
+        const creditResult = await client.query(
+          `SELECT *
+             FROM provider_events
+            WHERE provider = 'moonetix'
+              AND external_transaction_id = $1
+              AND event_type = 'credit'
+            FOR UPDATE`,
+          [tx]
+        );
+
+        const reversalResult = await client.query(
+          `SELECT *
+             FROM provider_events
+            WHERE provider = 'moonetix'
+              AND external_transaction_id = $1
+              AND event_type = 'reversal'
+            FOR UPDATE`,
+          [tx]
+        );
+
+        // A reversal callback may arrive before its credit callback.
+        // Preserve that marker so a late credit cannot pay the user.
+        if (status === 1) {
+          if (creditResult.rowCount || reversalResult.rowCount) {
+            return 'duplicate';
+          }
+
+          if (reward === 0n) {
+            return 'invalid_reward';
+          }
+
+          const userResult = await client.query(
+            'SELECT id FROM accounts WHERE id = $1 FOR UPDATE',
+            [account]
+          );
+          if (!userResult.rowCount) return 'unknown_user';
+
+          const eventResult = await client.query(
+            `INSERT INTO provider_events (
+               provider, external_transaction_id, account_id,
+               event_type, amount_micro, status, payload
+             )
+             VALUES ('moonetix', $1, $2, 'credit', $3, 'received', $4::jsonb)
+             RETURNING id`,
+            [
+              tx,
+              account,
+              reward.toString(),
+              JSON.stringify({
+                offerName: cleanOffer,
+                callbackStatus: 1
+              })
+            ]
+          );
+
+          const receivableId = await ledgerAccount(client, {
+            code: 'provider_receivable',
+            ownerType: 'platform',
+            ownerId: 0
+          });
+          const workerPendingId = await ledgerAccount(client, {
+            code: 'worker_pending',
+            ownerType: 'user',
+            ownerId: account
+          });
+
+          const journal = await postJournal(client, {
+            idempotencyKey: `moonetix:${tx}:credit`,
+            transactionType: 'offerwall_reward_pending',
+            description: cleanOffer
+              ? `Offerwall reward: ${cleanOffer}`
+              : 'Offerwall reward',
+            metadata: {
+              provider: 'moonetix',
+              providerEventId: String(eventResult.rows[0].id),
+              externalTransactionId: tx,
+              accountId: account,
+              rewardMicro: reward.toString(),
+              offerName: cleanOffer
+            },
+            postings: [
+              { ledgerAccountId: receivableId, amountMicro: reward },
+              { ledgerAccountId: workerPendingId, amountMicro: -reward }
+            ]
+          });
+
+          if (journal.duplicate) {
+            throw new Error('Unexpected duplicate Moonetix credit journal');
+          }
+
+          await client.query(
+            `UPDATE provider_events
+                SET status = 'credited',
+                    journal_transaction_id = $2,
+                    updated_at = NOW()
+              WHERE id = $1`,
+            [eventResult.rows[0].id, journal.transactionId]
+          );
+
+          return 'credited';
+        }
+
+        // REVERSAL
+        if (reversalResult.rowCount) {
+          return 'duplicate';
+        }
+
+        const userResult = await client.query(
+          'SELECT id FROM accounts WHERE id = $1 FOR UPDATE',
+          [account]
+        );
+        if (!userResult.rowCount) return 'unknown_user';
+
+        if (!creditResult.rowCount) {
+          await client.query(
+            `INSERT INTO provider_events (
+               provider, external_transaction_id, account_id,
+               event_type, amount_micro, status, payload
+             )
+             VALUES ('moonetix', $1, $2, 'reversal', 0, 'ignored', $3::jsonb)`,
+            [
+              tx,
+              account,
+              JSON.stringify({
+                offerName: cleanOffer,
+                callbackStatus: 2,
+                reason: 'reversal_before_credit'
+              })
+            ]
+          );
+          return 'not_credited';
+        }
+
+        const credit = creditResult.rows[0];
+        if (String(credit.account_id) !== account) {
+          return 'user_mismatch';
+        }
+        if (credit.status === 'reversed') {
+          return 'duplicate';
+        }
+        if (credit.status !== 'credited') {
+          return 'not_credited';
+        }
+
+        const originalReward = BigInt(credit.amount_micro);
+
+        const reversalEvent = await client.query(
+          `INSERT INTO provider_events (
+             provider, external_transaction_id, account_id,
+             event_type, amount_micro, status, payload
+           )
+           VALUES ('moonetix', $1, $2, 'reversal', $3, 'received', $4::jsonb)
+           RETURNING id`,
+          [
+            tx,
+            account,
+            originalReward.toString(),
+            JSON.stringify({
+              offerName: cleanOffer,
+              callbackStatus: 2,
+              originalRewardMicro: originalReward.toString()
+            })
+          ]
+        );
+
+        const receivableId = await ledgerAccount(client, {
+          code: 'provider_receivable',
+          ownerType: 'platform',
+          ownerId: 0
+        });
+        const workerPendingId = await ledgerAccount(client, {
+          code: 'worker_pending',
+          ownerType: 'user',
+          ownerId: account
+        });
+
+        const journal = await postJournal(client, {
+          idempotencyKey: `moonetix:${tx}:reversal`,
+          transactionType: 'offerwall_reversal',
+          description: 'Offerwall reward reversed',
+          metadata: {
+            provider: 'moonetix',
+            providerEventId: String(reversalEvent.rows[0].id),
+            originalEventId: String(credit.id),
+            externalTransactionId: tx,
+            accountId: account,
+            rewardMicro: originalReward.toString()
+          },
+          postings: [
+            { ledgerAccountId: receivableId, amountMicro: -originalReward },
+            { ledgerAccountId: workerPendingId, amountMicro: originalReward }
+          ]
+        });
+
+        if (journal.duplicate) {
+          throw new Error('Unexpected duplicate Moonetix reversal journal');
+        }
+
+        await client.query(
+          `UPDATE provider_events
+              SET status = 'reversed', updated_at = NOW()
+            WHERE id = $1`,
+          [credit.id]
+        );
+        await client.query(
+          `UPDATE provider_events
+              SET status = 'reversed',
+                  journal_transaction_id = $2,
+                  updated_at = NOW()
+            WHERE id = $1`,
+          [reversalEvent.rows[0].id, journal.transactionId]
+        );
+
+        return 'reversed';
+      });
     },
 
     async close() {
