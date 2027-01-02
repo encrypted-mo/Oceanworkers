@@ -454,12 +454,20 @@ BEGIN
     RAISE EXCEPTION 'Provider allocation event cannot be changed';
   END IF;
 
-  SELECT COALESCE(SUM(allocated_micro), 0)
-    INTO already_allocated
-    FROM provider_payout_allocations
-   WHERE provider_event_id = NEW.provider_event_id
-     AND status <> 'cancelled'
-     AND (TG_OP <> 'UPDATE' OR id <> OLD.id);
+  IF TG_OP = 'UPDATE' THEN
+    SELECT COALESCE(SUM(allocated_micro), 0)
+      INTO already_allocated
+      FROM provider_payout_allocations
+     WHERE provider_event_id = NEW.provider_event_id
+       AND status <> 'cancelled'
+       AND id <> OLD.id;
+  ELSE
+    SELECT COALESCE(SUM(allocated_micro), 0)
+      INTO already_allocated
+      FROM provider_payout_allocations
+     WHERE provider_event_id = NEW.provider_event_id
+       AND status <> 'cancelled';
+  END IF;
 
   IF already_allocated + NEW.allocated_micro > event_amount - event_reversed THEN
     RAISE EXCEPTION 'Provider event allocation exceeds available reward amount';
@@ -620,7 +628,9 @@ VALUES
   ('platform_cash', 'platform', 0, 'debit'),
   ('promotional_pool', 'platform', 0, 'credit'),
   ('provider_receivable', 'platform', 0, 'debit'),
-  ('provider_fee_expense', 'platform', 0, 'debit')
+  ('provider_fee_expense', 'platform', 0, 'debit'),
+  ('provider_recovery_receivable', 'platform', 0, 'debit'),
+  ('provider_reversal_recovery_offset', 'platform', 0, 'credit')
 ON CONFLICT (code, owner_type, owner_id, currency) DO NOTHING;
 
 INSERT INTO schema_migrations(version)
