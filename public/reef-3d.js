@@ -2,9 +2,10 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 
 (() => {
   const canvas = document.getElementById('reef-3d-canvas');
-  const sceneElement = document.querySelector('.reef-scene');
+  const root = document.querySelector('.reef-scene');
 
-  if (!canvas || !sceneElement) return;
+  if (!canvas || !root || root.dataset.worldReady === 'true') return;
+  root.dataset.worldReady = 'true';
 
   let renderer;
 
@@ -16,98 +17,159 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
       powerPreference: 'high-performance'
     });
   } catch (error) {
-    console.warn('3D Reef unavailable:', error);
+    console.warn('Oceanworkers 3D renderer unavailable:', error);
+    root.dataset.worldReady = 'false';
     return;
   }
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x06334a, 0.035);
+  scene.background = new THREE.Color(0x073b50);
+  scene.fog = new THREE.FogExp2(0x073b50, 0.027);
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-  camera.position.set(0, 5.2, 14.8);
-  camera.lookAt(0, 1.1, 0);
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  camera.position.set(0, 4.5, 13);
+  camera.lookAt(0, 0.1, 0);
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  renderer.setClearColor(0x031b32, 0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  renderer.setSize(1, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  renderer.toneMappingExposure = 1.25;
 
-  scene.add(new THREE.HemisphereLight(0x9bf7f0, 0x09243b, 2));
-
-  const sunlight = new THREE.DirectionalLight(0xb9fff7, 3);
-  sunlight.position.set(-5, 10, 7);
-  scene.add(sunlight);
-
-  const aquaLight = new THREE.PointLight(0x28d9d0, 24, 18);
-  aquaLight.position.set(5, 3, 2);
-  scene.add(aquaLight);
-
-  const blueLight = new THREE.PointLight(0x347dff, 16, 16);
-  blueLight.position.set(-6, 1, -3);
-  scene.add(blueLight);
-
-  const material = (color, roughness = 0.7, metalness = 0) =>
-    new THREE.MeshStandardMaterial({ color, roughness, metalness });
-
-  const rockMaterials = [0x245563, 0x1b4655, 0x30616a]
-    .map(color => material(color, 0.95));
-
-  const coralMaterials = [
-    0xff806e,
-    0xf4b47b,
-    0x68d9c5,
-    0x9b8ae9
-  ].map(color => new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.42,
-    emissive: color,
-    emissiveIntensity: 0.07
-  }));
-
-  // Seabed
-  const floorGeometry = new THREE.PlaneGeometry(34, 24, 48, 32);
-  const floorPositions = floorGeometry.attributes.position;
-
-  for (let i = 0; i < floorPositions.count; i++) {
-    const x = floorPositions.getX(i);
-    const y = floorPositions.getY(i);
-
-    floorPositions.setZ(
-      i,
-      Math.sin(x * 0.42) * 0.28 +
-      Math.cos(y * 0.36) * 0.22 +
-      Math.sin((x + y) * 0.22) * 0.16
-    );
+  if ('ACESFilmicToneMapping' in THREE) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
   }
 
-  floorGeometry.computeVertexNormals();
+  const world = new THREE.Group();
+  scene.add(world);
 
-  const floor = new THREE.Mesh(
-    floorGeometry,
-    material(0x174b58, 0.96)
+  // -------------------------------------------------------
+  // LIGHTING
+  // -------------------------------------------------------
+
+  scene.add(new THREE.HemisphereLight(0xc5fff6, 0x12394b, 2.1));
+
+  const sun = new THREE.DirectionalLight(0xc5fff5, 3.2);
+  sun.position.set(-5, 10, 7);
+  scene.add(sun);
+
+  const aquaLight = new THREE.PointLight(0x35e6d1, 34, 19);
+  aquaLight.position.set(4, 3, 3);
+  scene.add(aquaLight);
+
+  const pearlLight = new THREE.PointLight(0xa8fff8, 20, 9);
+  pearlLight.position.set(0, 1.1, 2.5);
+  scene.add(pearlLight);
+
+  const coralLight = new THREE.PointLight(0xffa17e, 13, 10);
+  coralLight.position.set(-5, 1.5, 2);
+  scene.add(coralLight);
+
+  // -------------------------------------------------------
+  // MATERIALS
+  // -------------------------------------------------------
+
+  const standard = (color, roughness = 0.65, metalness = 0) =>
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness,
+      metalness
+    });
+
+  const rockMaterials = [
+    standard(0x245b67, 0.88),
+    standard(0x32717a, 0.9),
+    standard(0x174754, 0.92),
+    standard(0x3a7478, 0.82)
+  ];
+
+  const coralMaterials = [
+    new THREE.MeshPhysicalMaterial({
+      color: 0xff806e,
+      roughness: 0.36,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.3
+    }),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xffbd83,
+      roughness: 0.38,
+      clearcoat: 0.6
+    }),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x55d8c3,
+      roughness: 0.38,
+      clearcoat: 0.7
+    }),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x9e91ee,
+      roughness: 0.38,
+      clearcoat: 0.65
+    }),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xf28eb7,
+      roughness: 0.4,
+      clearcoat: 0.6
+    })
+  ];
+
+  // -------------------------------------------------------
+  // SEABED
+  // -------------------------------------------------------
+
+  const seabedGeometry = new THREE.PlaneGeometry(32, 24, 70, 50);
+  const seabedPositions = seabedGeometry.attributes.position;
+
+  for (let i = 0; i < seabedPositions.count; i++) {
+    const x = seabedPositions.getX(i);
+    const y = seabedPositions.getY(i);
+
+    const wave =
+      Math.sin(x * 0.32) * 0.17 +
+      Math.cos(y * 0.4) * 0.14 +
+      Math.sin((x + y) * 0.2) * 0.12;
+
+    seabedPositions.setZ(i, wave);
+  }
+
+  seabedGeometry.computeVertexNormals();
+
+  const seabed = new THREE.Mesh(
+    seabedGeometry,
+    new THREE.MeshStandardMaterial({
+      color: 0x08717a,
+      roughness: 0.96,
+      metalness: 0
+    })
   );
 
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, -1.15, -1.8);
-  scene.add(floor);
+  seabed.rotation.x = -Math.PI / 2;
+  seabed.position.set(0, -1.45, -1.8);
+  world.add(seabed);
 
-  // Reef rocks
+  // -------------------------------------------------------
+  // ROCKS
+  // -------------------------------------------------------
+
   function createRock(x, y, z, size, seed) {
-    const geometry = new THREE.IcosahedronGeometry(1, 2);
+    const geometry = new THREE.IcosahedronGeometry(1, 3);
     const positions = geometry.attributes.position;
 
     for (let i = 0; i < positions.count; i++) {
+      const px = positions.getX(i);
+      const py = positions.getY(i);
+      const pz = positions.getZ(i);
+
       const variation =
         1 +
-        0.09 * Math.sin(i * 12.9898 * seed) +
-        0.04 * Math.cos(i * 5.31);
+        Math.sin(px * 5 + seed) * 0.045 +
+        Math.cos(py * 6 + seed * 2) * 0.035 +
+        Math.sin(pz * 7 + seed) * 0.025;
 
       positions.setXYZ(
         i,
-        positions.getX(i) * variation,
-        positions.getY(i) * variation,
-        positions.getZ(i) * variation
+        px * variation,
+        py * variation,
+        pz * variation
       );
     }
 
@@ -119,310 +181,555 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
     );
 
     rock.position.set(x, y, z);
-    rock.scale.set(size * 1.25, size * 0.72, size);
-    rock.rotation.set(seed, seed * 0.7, seed * 0.3);
+    rock.scale.set(size * 1.35, size * 0.85, size);
+    rock.rotation.set(seed, seed * 0.6, seed * 0.4);
 
-    scene.add(rock);
+    world.add(rock);
+
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(size * 1.25, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x031e30,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false
+      })
+    );
+
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(x, -1.3, z);
+    world.add(shadow);
   }
 
   [
-    [-7, -0.55, -1.2, 2.2, 1.1],
-    [-5.4, -0.68, 0.2, 1.25, 2.3],
-    [7, -0.55, -1.5, 2.5, 3.1],
-    [5.5, -0.72, 0.4, 1.2, 4.1]
+    [-6.5, -0.8, 0.5, 1.8, 1.1],
+    [-5.2, -0.95, -1.5, 1.2, 2.3],
+    [6.5, -0.8, 0.2, 1.9, 3.1],
+    [5.2, -0.9, -1.7, 1.25, 4.1],
+    [-3.8, -1.1, -4.4, 0.85, 5.1],
+    [3.8, -1.1, -4.5, 0.9, 6.1]
   ].forEach(values => createRock(...values));
 
-  for (let i = 0; i < 14; i++) {
-    createRock(
-      -8 + i * 1.2,
-      -0.92 + Math.sin(i * 1.7) * 0.13,
-      -5.5 + Math.cos(i) * 0.4,
-      0.35 + (i % 3) * 0.16,
-      i + 0.4
-    );
+  // -------------------------------------------------------
+  // SMOOTH CORAL CLUSTERS
+  // -------------------------------------------------------
+
+  function createCoralMound(x, z, size, color, seed) {
+    const group = new THREE.Group();
+
+    const moundMaterial = new THREE.MeshPhysicalMaterial({
+      color,
+      roughness: 0.42,
+      clearcoat: 0.7
+    });
+
+    for (let i = 0; i < 5; i++) {
+      const radius = size * (0.34 + Math.sin(i * 2.4 + seed) * 0.08);
+      const height = size * (0.65 + (i % 3) * 0.22);
+
+      const geometry = new THREE.SphereGeometry(radius, 32, 24);
+      const mound = new THREE.Mesh(geometry, moundMaterial);
+
+      mound.position.set(
+        (i - 2) * size * 0.3,
+        height * 0.35,
+        Math.cos(i * 2 + seed) * size * 0.17
+      );
+
+      mound.scale.set(1, height / radius, 0.85);
+      group.add(mound);
+    }
+
+    group.position.set(x, -1.1, z);
+    world.add(group);
   }
 
-  // Branching coral
-  function createBranch(points, radius, coralMaterial) {
+  createCoralMound(-6.1, -1.1, 1.1, 0x128e91, 1);
+  createCoralMound(6.1, -1.3, 1.2, 0x176c89, 2);
+  createCoralMound(-4.5, -4.1, 0.75, 0x1a8588, 3);
+  createCoralMound(4.5, -4.2, 0.8, 0x176d85, 4);
+
+  // -------------------------------------------------------
+  // TAPERED CORAL BRANCHES
+  // -------------------------------------------------------
+
+  function createBranch(points, radius, material) {
     const curve = new THREE.CatmullRomCurve3(
       points.map(point => new THREE.Vector3(...point))
     );
 
-    scene.add(new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 22, radius, 7, false),
-      coralMaterial
-    ));
+    const segments = 18;
+    const radialSegments = 10;
+    const frames = curve.computeFrenetFrames(segments, false);
+
+    const vertices = [];
+    const indices = [];
+    const normals = [];
+
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const point = curve.getPointAt(t);
+
+      const taper = 1 - Math.pow(t, 0.8) * 0.72;
+      const currentRadius = radius * taper;
+
+      for (let j = 0; j <= radialSegments; j++) {
+        const angle = (j / radialSegments) * Math.PI * 2;
+
+        const normal = new THREE.Vector3()
+          .copy(frames.normals[i])
+          .multiplyScalar(Math.cos(angle))
+          .add(
+            frames.binormals[i].clone().multiplyScalar(Math.sin(angle))
+          );
+
+        const vertex = point.clone().addScaledVector(normal, currentRadius);
+
+        vertices.push(vertex.x, vertex.y, vertex.z);
+        normals.push(normal.x, normal.y, normal.z);
+
+        if (i < segments && j < radialSegments) {
+          const a = i * (radialSegments + 1) + j;
+          const b = a + radialSegments + 1;
+
+          indices.push(a, b, a + 1);
+          indices.push(b, b + 1, a + 1);
+        }
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+
+    geometry.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(vertices, 3)
+    );
+
+    geometry.setAttribute(
+      'normal',
+      new THREE.Float32BufferAttribute(normals, 3)
+    );
+
+    geometry.setIndex(indices);
+
+    const branch = new THREE.Mesh(geometry, material);
+    world.add(branch);
+    return branch;
   }
 
-  function createCoralTree(x, z, height, coralMaterial, spread = 1) {
-    const y = -0.85;
+  function createBranchingCoral(x, z, height, material, spread = 1) {
+    const base = -1.0;
 
     createBranch([
-      [x, y, z],
-      [x - 0.08, y + height * 0.28, z],
-      [x + 0.04, y + height * 0.62, z],
-      [x, y + height, z]
-    ], 0.12, coralMaterial);
+      [x, base, z],
+      [x + 0.05, base + height * 0.32, z],
+      [x - 0.04, base + height * 0.68, z],
+      [x + 0.03, base + height, z]
+    ], 0.22, material);
 
     createBranch([
-      [x, y + height * 0.42, z],
-      [x - 0.35 * spread, y + height * 0.68, z],
-      [x - 0.62 * spread, y + height * 0.78, z]
-    ], 0.075, coralMaterial);
+      [x, base + height * 0.35, z],
+      [x - 0.32 * spread, base + height * 0.56, z],
+      [x - 0.65 * spread, base + height * 0.83, z]
+    ], 0.15, material);
 
     createBranch([
-      [x + 0.02, y + height * 0.58, z],
-      [x + 0.35 * spread, y + height * 0.78, z],
-      [x + 0.53 * spread, y + height * 0.92, z]
-    ], 0.07, coralMaterial);
+      [x, base + height * 0.55, z],
+      [x + 0.34 * spread, base + height * 0.72, z],
+      [x + 0.67 * spread, base + height * 0.96, z]
+    ], 0.13, material);
 
     createBranch([
-      [x - 0.08, y + height * 0.25, z],
-      [x - 0.32 * spread, y + height * 0.42, z],
-      [x - 0.4 * spread, y + height * 0.55, z]
-    ], 0.055, coralMaterial);
+      [x - 0.02, base + height * 0.22, z],
+      [x - 0.42 * spread, base + height * 0.42, z],
+      [x - 0.5 * spread, base + height * 0.63, z]
+    ], 0.11, material);
   }
 
-  createCoralTree(-6.2, 1.1, 2.2, coralMaterials[0], 1.1);
-  createCoralTree(-4.8, -1.3, 1.55, coralMaterials[2], 0.9);
-  createCoralTree(6.1, 0.8, 2.35, coralMaterials[1], 1.1);
-  createCoralTree(4.8, -1.5, 1.7, coralMaterials[3], 0.9);
+  createBranchingCoral(-6.0, 0.9, 2.1, coralMaterials[0], 1.1);
+  createBranchingCoral(-4.5, -1.9, 1.5, coralMaterials[2], 0.9);
+  createBranchingCoral(6.0, 0.8, 2.2, coralMaterials[1], 1.1);
+  createBranchingCoral(4.4, -1.8, 1.55, coralMaterials[3], 0.9);
 
-  // Fan coral
-  function createFanCoral(x, z, color) {
+  // -------------------------------------------------------
+  // SEA ANEMONES
+  // -------------------------------------------------------
+
+  const anemones = [];
+
+  function createAnemone(x, z, color) {
     const group = new THREE.Group();
 
-    const fanMaterial = new THREE.MeshStandardMaterial({
+    const base = new THREE.Mesh(
+      new THREE.SphereGeometry(0.3, 24, 18),
+      standard(0x247b7d, 0.65)
+    );
+
+    base.scale.set(1.1, 0.65, 1);
+    base.position.y = -0.9;
+    group.add(base);
+
+    const tentacleMaterial = new THREE.MeshPhysicalMaterial({
       color,
-      roughness: 0.55,
-      side: THREE.DoubleSide
+      roughness: 0.35,
+      clearcoat: 0.7
     });
 
-    for (let i = 0; i < 11; i++) {
-      const angle = (i / 10 - 0.5) * 1.9;
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const length = 0.45 + (i % 4) * 0.12;
 
-      const curve = new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(Math.sin(angle), 1.05, 0),
+      const curve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(
-          Math.sin(angle) * 1.5,
-          1.65 - Math.abs(angle) * 0.28,
-          0
+          Math.cos(angle) * 0.12,
+          -0.8,
+          Math.sin(angle) * 0.12
+        ),
+        new THREE.Vector3(
+          Math.cos(angle) * 0.24,
+          -0.8 + length * 0.5,
+          Math.sin(angle) * 0.24
+        ),
+        new THREE.Vector3(
+          Math.cos(angle + 0.18) * 0.32,
+          -0.8 + length,
+          Math.sin(angle + 0.18) * 0.32
         )
+      ]);
+
+      const tentacle = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 12, 0.055, 8, false),
+        tentacleMaterial
       );
 
-      group.add(new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 16, 0.025, 5, false),
-        fanMaterial
-      ));
+      group.add(tentacle);
     }
 
-    group.position.set(x, -0.9, z);
-    scene.add(group);
+    group.position.set(x, 0, z);
+    world.add(group);
+
+    anemones.push(group);
   }
 
-  createFanCoral(-7.2, -2.2, 0xd67c9d);
-  createFanCoral(7.1, -2.3, 0x6bbdb7);
+  createAnemone(-5.0, 1.8, 0xff9bb8);
+  createAnemone(5.0, 1.9, 0x9e9bff);
 
-  // Sea grass
-  const grassMaterial = material(0x35a99b, 0.8);
+  // -------------------------------------------------------
+  // SEA GRASS
+  // -------------------------------------------------------
 
-  for (let i = 0; i < 26; i++) {
-    const x = -8 + Math.random() * 16;
-    const z = -4 + Math.random() * 4;
+  const grassMaterials = [
+    standard(0x35c5a6, 0.5),
+    standard(0x1e998e, 0.6),
+    standard(0x77d5bb, 0.5)
+  ];
+
+  const grass = [];
+
+  for (let i = 0; i < 48; i++) {
+    const x = -7.2 + Math.random() * 14.4;
+    const z = -4.8 + Math.random() * 4.2;
 
     for (let j = 0; j < 3; j++) {
-      const height = 0.65 + Math.random() * 1.15;
+      const height = 0.55 + Math.random() * 1.1;
+      const offset = (j - 1) * 0.12;
 
-      const curve = new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(x + j * 0.12, -0.95, z),
-        new THREE.Vector3(x + j * 0.12 + 0.18, -0.95 + height * 0.55, z),
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x + offset, -1.1, z),
+        new THREE.Vector3(x + offset + 0.12, -0.65, z),
         new THREE.Vector3(
-          x + j * 0.12 + Math.sin(i + j) * 0.38,
-          -0.95 + height,
+          x + offset + Math.sin(i + j) * 0.3,
+          -1.1 + height,
           z
         )
+      ]);
+
+      const blade = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 12, 0.035, 7, false),
+        grassMaterials[j]
       );
 
-      scene.add(new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 12, 0.035, 5, false),
-        grassMaterial
-      ));
+      world.add(blade);
+      grass.push({ blade, x, z, phase: i + j });
     }
   }
 
-  // Oyster
-  const oyster = new THREE.Group();
-  oyster.position.set(0, -0.22, 1.45);
-  oyster.scale.set(1.48, 1.15, 1.25);
-  scene.add(oyster);
+  // -------------------------------------------------------
+  // OYSTER MODEL
+  // -------------------------------------------------------
 
-  const shellMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0xb8c9c5,
-    roughness: 0.28,
+  const oyster = new THREE.Group();
+  oyster.position.set(0, -0.15, 1.6);
+  oyster.scale.set(1.48, 1.48, 1.48);
+  world.add(oyster);
+
+  const shellOuter = new THREE.MeshPhysicalMaterial({
+    color: 0xc7d5d1,
+    roughness: 0.26,
     metalness: 0.12,
     clearcoat: 1,
-    clearcoatRoughness: 0.16,
+    clearcoatRoughness: 0.12,
     sheen: 1,
-    sheenColor: 0x8ee9dc
+    sheenColor: 0x91e8e0
   });
 
-  const innerMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0xf2d7cf,
-    roughness: 0.22,
-    metalness: 0.1,
+  const shellInner = new THREE.MeshPhysicalMaterial({
+    color: 0xffd9d8,
+    roughness: 0.19,
+    metalness: 0.08,
     clearcoat: 1,
+    clearcoatRoughness: 0.08,
     sheen: 1,
-    sheenColor: 0xb7ffff,
+    sheenColor: 0xc8ffff,
     side: THREE.DoubleSide
   });
 
-  function createShellHalf(lift, upper = false) {
+  const hingeMaterial = standard(0x8dabae, 0.3, 0.35);
+
+  function createShellHalf(isUpper = false) {
     const group = new THREE.Group();
 
-    const outer = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 48, 32, 0, Math.PI * 2, 0, Math.PI * 0.52),
-      shellMaterial
-    );
-
-    outer.scale.set(1.12, 0.3, 0.83);
-    outer.rotation.x = Math.PI;
-    outer.position.y = lift;
-    group.add(outer);
-
-    const inner = new THREE.Mesh(
-      new THREE.SphereGeometry(0.94, 48, 28, 0, Math.PI * 2, 0, Math.PI * 0.49),
-      innerMaterial
-    );
-
-    inner.scale.set(1.08, 0.18, 0.79);
-    inner.rotation.x = Math.PI;
-    inner.position.set(0, lift + 0.055, 0.015);
-    group.add(inner);
-
-    for (let r = 0; r < 8; r++) {
-      const ellipse = new THREE.EllipseCurve(
-        0, 0,
-        0.48 + r * 0.075,
-        0.31 + r * 0.045,
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(
+        1,
+        64,
+        48,
         0,
         Math.PI * 2,
-        false,
-        0
-      );
+        0,
+        Math.PI * 0.52
+      ),
+      shellOuter
+    );
 
-      const points = ellipse.getPoints(80).map(point =>
-        new THREE.Vector3(point.x, 0.11 + lift, point.y)
-      );
+    shell.scale.set(1.15, 0.34, 0.86);
+    shell.rotation.x = Math.PI;
+    group.add(shell);
+
+    const inner = new THREE.Mesh(
+      new THREE.SphereGeometry(
+        0.94,
+        64,
+        40,
+        0,
+        Math.PI * 2,
+        0,
+        Math.PI * 0.49
+      ),
+      shellInner
+    );
+
+    inner.scale.set(1.1, 0.2, 0.82);
+    inner.rotation.x = Math.PI;
+    inner.position.y = 0.045;
+    group.add(inner);
+
+    // Shell ridges
+    for (let i = 0; i < 20; i++) {
+      const angle = (i / 20) * Math.PI * 2;
+
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.09, 0),
+        new THREE.Vector3(
+          Math.cos(angle) * 0.42,
+          0.12,
+          Math.sin(angle) * 0.3
+        ),
+        new THREE.Vector3(
+          Math.cos(angle) * 0.84,
+          0.11,
+          Math.sin(angle) * 0.61
+        ),
+        new THREE.Vector3(
+          Math.cos(angle) * 1.05,
+          0.055,
+          Math.sin(angle) * 0.78
+        )
+      ]);
 
       group.add(new THREE.Mesh(
-        new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3(points),
-          80,
-          0.012,
-          5,
-          true
-        ),
-        shellMaterial
+        new THREE.TubeGeometry(curve, 18, 0.012, 5, false),
+        shellInner
       ));
     }
 
-    if (upper) group.rotation.x = -0.58;
+    // Scalloped outer edge
+    for (let i = 0; i < 28; i++) {
+      const angle = (i / 28) * Math.PI * 2;
+
+      const bead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 12, 10),
+        shellOuter
+      );
+
+      bead.position.set(
+        Math.cos(angle) * 1.08,
+        0.05,
+        Math.sin(angle) * 0.8
+      );
+
+      group.add(bead);
+    }
+
+    if (isUpper) {
+      group.rotation.x = -0.58;
+      group.position.y = 0.17;
+    }
 
     return group;
   }
 
-  oyster.add(createShellHalf(-0.02));
+  const lowerShell = createShellHalf(false);
+  oyster.add(lowerShell);
 
-  const upperShell = createShellHalf(0.38, true);
-  upperShell.position.y = 0.13;
+  const upperShell = createShellHalf(true);
   oyster.add(upperShell);
 
+  const hinge = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 24, 18),
+    hingeMaterial
+  );
+
+  hinge.position.set(0, 0.02, -0.67);
+  oyster.add(hinge);
+
+  // -------------------------------------------------------
+  // PEARL
+  // -------------------------------------------------------
+
+  const pearlMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.07,
+    metalness: 0.12,
+    clearcoat: 1,
+    clearcoatRoughness: 0.035,
+    iridescence: 1,
+    iridescenceIOR: 1.42,
+    iridescenceThicknessRange: [300, 650],
+    emissive: 0x64dcd1,
+    emissiveIntensity: 0.16
+  });
+
   const pearl = new THREE.Mesh(
-    new THREE.SphereGeometry(0.31, 48, 40),
-    new THREE.MeshPhysicalMaterial({
-      color: 0xf5fff8,
-      roughness: 0.08,
-      metalness: 0.12,
-      clearcoat: 1,
-      clearcoatRoughness: 0.05,
-      iridescence: 1,
-      iridescenceIOR: 1.42,
-      iridescenceThicknessRange: [250, 620],
-      emissive: 0x78dcd1,
-      emissiveIntensity: 0.12
+    new THREE.SphereGeometry(0.34, 64, 48),
+    pearlMaterial
+  );
+
+  pearl.position.set(0, 0.34, 0.08);
+  oyster.add(pearl);
+
+  const pearlHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.46, 32, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x8afff1,
+      transparent: true,
+      opacity: 0.09,
+      side: THREE.BackSide
     })
   );
 
-  pearl.position.set(0, 0.34, 0.02);
-  oyster.add(pearl);
+  pearlHalo.position.copy(pearl.position);
+  oyster.add(pearlHalo);
 
-  const pearlLight = new THREE.PointLight(0x8effee, 2.4, 3.5);
-  pearlLight.position.copy(pearl.position);
-  oyster.add(pearlLight);
+  // -------------------------------------------------------
+  // FISH
+  // -------------------------------------------------------
 
-  // Fish
   const fish = [];
 
-  function createFish(x, y, z, size, color, speed, phase) {
+  const fishMaterials = [
+    standard(0xffc27d, 0.32, 0.1),
+    standard(0x73e5dc, 0.3, 0.08),
+    standard(0xa8a2ff, 0.3, 0.1),
+    standard(0xff9db3, 0.3, 0.08)
+  ];
+
+  function createFish(x, y, z, size, material, speed, phase) {
     const group = new THREE.Group();
 
     const body = new THREE.Mesh(
-      new THREE.SphereGeometry(0.34, 24, 18),
-      material(color, 0.35, 0.12)
+      new THREE.SphereGeometry(0.34, 40, 28),
+      material
     );
 
-    body.scale.set(1.45, 0.72, 0.58);
+    body.scale.set(1.55, 0.8, 0.75);
     group.add(body);
 
+    const tailPivot = new THREE.Group();
+    tailPivot.position.x = -0.45;
+    group.add(tailPivot);
+
     const tail = new THREE.Mesh(
-      new THREE.ConeGeometry(0.2, 0.46, 3),
-      material(color, 0.4)
+      new THREE.SphereGeometry(0.22, 24, 18),
+      material
     );
 
-    tail.rotation.z = Math.PI / 2;
-    tail.position.x = -0.52;
-    group.add(tail);
+    tail.scale.set(0.25, 1.2, 0.12);
+    tail.position.x = -0.2;
+    tailPivot.add(tail);
 
-    const fin = new THREE.Mesh(
-      new THREE.ConeGeometry(0.13, 0.36, 3),
-      material(0x8ce9dd, 0.5)
+    const finMaterial = standard(0xa6fff0, 0.4);
+
+    const dorsal = new THREE.Mesh(
+      new THREE.ConeGeometry(0.13, 0.38, 24),
+      finMaterial
     );
 
-    fin.position.set(0, 0.22, 0);
-    fin.rotation.z = Math.PI;
-    group.add(fin);
+    dorsal.rotation.z = -Math.PI / 2;
+    dorsal.position.set(0.05, 0.25, 0);
+    group.add(dorsal);
+
+    const eyeMaterial = standard(0x06202c, 0.15);
+
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 16, 12),
+      eyeMaterial
+    );
+
+    eye.position.set(0.32, 0.08, 0.22);
+    group.add(eye);
+
+    const eyeHighlight = new THREE.Mesh(
+      new THREE.SphereGeometry(0.015, 10, 8),
+      standard(0xffffff, 0.1)
+    );
+
+    eyeHighlight.position.set(0.34, 0.1, 0.255);
+    group.add(eyeHighlight);
 
     group.position.set(x, y, z);
     group.scale.setScalar(size);
-    scene.add(group);
+    world.add(group);
 
-    fish.push({ group, tail, x, y, speed, phase });
+    fish.push({ group, tailPivot, x, y, speed, phase });
   }
 
-  createFish(-5.4, 2.5, -2.2, 1.15, 0xffc17d, 0.42, 0.2);
-  createFish(-4.5, 2.1, -2.7, 0.72, 0x69d8d0, 0.5, 1.2);
-  createFish(5.1, 3.1, -3.5, 0.88, 0x9ca8ff, 0.32, 2.1);
-  createFish(6, 2.6, -3.8, 0.62, 0xff9b91, 0.38, 3.2);
+  createFish(-5.1, 2.4, -2.7, 0.95, fishMaterials[0], 0.34, 0.2);
+  createFish(-4.2, 1.9, -3.2, 0.65, fishMaterials[1], 0.43, 1.2);
+  createFish(5.0, 2.9, -3.8, 0.85, fishMaterials[2], 0.3, 2.1);
+  createFish(5.9, 2.4, -4.0, 0.58, fishMaterials[3], 0.38, 3.2);
 
-  // Bubbles
-  const bubbleMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x9bf8ef,
-    roughness: 0.12,
-    metalness: 0.08,
-    transparent: true,
-    opacity: 0.42,
-    transmission: 0.35,
-    thickness: 0.3
-  });
+  // -------------------------------------------------------
+  // BUBBLES
+  // -------------------------------------------------------
 
   const bubbles = [];
 
-  for (let i = 0; i < 30; i++) {
+  const bubbleMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xbafffa,
+    roughness: 0.08,
+    metalness: 0.06,
+    transparent: true,
+    opacity: 0.48,
+    transmission: 0.4,
+    thickness: 0.35
+  });
+
+  for (let i = 0; i < 34; i++) {
     const radius = 0.025 + Math.random() * 0.065;
 
     const bubble = new THREE.Mesh(
-      new THREE.SphereGeometry(radius, 12, 10),
+      new THREE.SphereGeometry(radius, 20, 16),
       bubbleMaterial
     );
 
@@ -432,75 +739,85 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
       (Math.random() - 0.5) * 9 - 1
     );
 
-    scene.add(bubble);
+    world.add(bubble);
 
     bubbles.push({
       mesh: bubble,
-      speed: 0.22 + Math.random() * 0.45,
+      speed: 0.2 + Math.random() * 0.45,
       phase: Math.random() * 6
     });
   }
 
-  // Plankton
-  const dustCount = 420;
-  const dustPositions = new Float32Array(dustCount * 3);
+  // -------------------------------------------------------
+  // PLANKTON PARTICLES
+  // -------------------------------------------------------
 
-  for (let i = 0; i < dustCount; i++) {
-    dustPositions[i * 3] = (Math.random() - 0.5) * 22;
-    dustPositions[i * 3 + 1] = Math.random() * 9 - 1;
-    dustPositions[i * 3 + 2] = (Math.random() - 0.5) * 13 - 2;
+  const particleCount = 520;
+  const particlePositions = new Float32Array(particleCount * 3);
+
+  for (let i = 0; i < particleCount; i++) {
+    particlePositions[i * 3] = (Math.random() - 0.5) * 22;
+    particlePositions[i * 3 + 1] = Math.random() * 9 - 1;
+    particlePositions[i * 3 + 2] = (Math.random() - 0.5) * 14 - 2;
   }
 
-  const dustGeometry = new THREE.BufferGeometry();
+  const particleGeometry = new THREE.BufferGeometry();
 
-  dustGeometry.setAttribute(
+  particleGeometry.setAttribute(
     'position',
-    new THREE.BufferAttribute(dustPositions, 3)
+    new THREE.BufferAttribute(particlePositions, 3)
   );
 
-  const dust = new THREE.Points(
-    dustGeometry,
+  const particles = new THREE.Points(
+    particleGeometry,
     new THREE.PointsMaterial({
-      color: 0xa8fff4,
-      size: 0.025,
+      color: 0xb5fff5,
+      size: 0.035,
       transparent: true,
-      opacity: 0.58,
+      opacity: 0.6,
       sizeAttenuation: true
     })
   );
 
-  scene.add(dust);
+  world.add(particles);
 
-  // Light shafts
+  // -------------------------------------------------------
+  // UNDERWATER LIGHT SHAFTS
+  // -------------------------------------------------------
+
   const shafts = new THREE.Group();
 
   const shaftMaterial = new THREE.MeshBasicMaterial({
-    color: 0x8ff8eb,
+    color: 0xa5fff1,
     transparent: true,
     opacity: 0.055,
     depthWrite: false,
     side: THREE.DoubleSide
   });
 
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 8; i++) {
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(
-        0.18 + i * 0.04,
-        0.75 + i * 0.12,
-        11,
-        8,
+        0.12 + i * 0.04,
+        0.6 + i * 0.12,
+        12,
+        12,
         1,
         true
       ),
       shaftMaterial
     );
 
-    beam.position.set(-5.5 + i * 1.75, 3.1, -4.5);
-    beam.rotation.z = -0.18 + i * 0.025;
+    beam.position.set(-6.2 + i * 1.75, 3.2, -5);
+    beam.rotation.z = -0.17 + i * 0.035;
     shafts.add(beam);
   }
 
-  scene.add(shafts);
+  world.add(shafts);
+
+  // -------------------------------------------------------
+  // CAMERA AND ANIMATION
+  // -------------------------------------------------------
 
   let width = 1;
   let height = 1;
@@ -523,13 +840,14 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
     renderer.setSize(width, height, false);
 
     camera.aspect = width / height;
-    camera.position.z = width < 520 ? 17.5 : 14.8;
-    camera.position.y = width < 520 ? 5.6 : 5.2;
+    camera.position.z = width < 520 ? 14.8 : 13;
+    camera.position.y = width < 520 ? 4.9 : 4.5;
     camera.updateProjectionMatrix();
   }
 
   if ('ResizeObserver' in window) {
-    new ResizeObserver(resize).observe(canvas);
+    const observer = new ResizeObserver(resize);
+    observer.observe(root);
   } else {
     window.addEventListener('resize', resize);
   }
@@ -541,11 +859,11 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 
     targetX = (
       (event.clientX - rect.left) / rect.width - 0.5
-    ) * 1.1;
+    ) * 0.65;
 
     targetY = (
       (event.clientY - rect.top) / rect.height - 0.5
-    ) * 0.5;
+    ) * 0.3;
   }, { passive: true });
 
   canvas.addEventListener('pointerleave', () => {
@@ -567,24 +885,27 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
       pointerY += (targetY - pointerY) * 0.025;
 
       camera.position.x = pointerX;
-      camera.position.y = (width < 520 ? 5.6 : 5.2) - pointerY;
-      camera.lookAt(pointerX * 0.25, 1.05, 0);
+      camera.position.y = (width < 520 ? 4.9 : 4.5) - pointerY;
+      camera.lookAt(pointerX * 0.2, 0.1, 0);
 
       oyster.rotation.z = Math.sin(time * 0.42) * 0.025;
-      pearl.position.y = 0.34 + Math.sin(time * 1.15) * 0.035;
+      oyster.position.y = -0.15 + Math.sin(time * 0.65) * 0.055;
+
+      pearl.position.y = 0.34 + Math.sin(time * 1.2) * 0.035;
+      pearlHalo.scale.setScalar(1 + Math.sin(time * 1.4) * 0.045);
 
       fish.forEach(item => {
         item.group.position.x =
           item.x + Math.sin(time * item.speed + item.phase) * 1.05;
 
         item.group.position.y =
-          item.y + Math.sin(time * 1.25 + item.phase) * 0.17;
+          item.y + Math.sin(time * 1.2 + item.phase) * 0.15;
 
         item.group.rotation.y =
           Math.cos(time * item.speed + item.phase) > 0 ? 0 : Math.PI;
 
-        item.tail.rotation.y =
-          Math.sin(time * 7 + item.phase) * 0.42;
+        item.tailPivot.rotation.y =
+          Math.sin(time * 7 + item.phase) * 0.45;
       });
 
       bubbles.forEach(item => {
@@ -593,12 +914,22 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
           Math.sin(time + item.phase) * delta * 0.08;
 
         if (item.mesh.position.y > 6.5) {
-          item.mesh.position.y = -1.2;
+          item.mesh.position.y = -1.3;
         }
       });
 
-      dust.rotation.y = time * 0.012;
+      grass.forEach(item => {
+        item.blade.rotation.z =
+          Math.sin(time * 1.1 + item.phase) * 0.08;
+      });
+
+      anemones.forEach((item, index) => {
+        item.rotation.z = Math.sin(time * 0.8 + index) * 0.035;
+      });
+
+      particles.rotation.y = time * 0.012;
       shafts.rotation.z = Math.sin(time * 0.18) * 0.025;
+      pearlLight.intensity = 18 + Math.sin(time * 1.8) * 3;
     }
 
     renderer.render(scene, camera);
@@ -606,8 +937,34 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 
   requestAnimationFrame(animate);
 
-  // Reveal the 3D scene only after WebGL has initialized.
-  sceneElement.classList.add('reef-3d-ready');
+  // Remove the flat CSS pearl emblem that previously covered
+  // the 3D oyster. Keep the descriptive label visible.
+  const style = document.createElement('style');
+
+  style.textContent = `
+    .reef-scene.reef-3d-ready .reef-emblem {
+      display: none !important;
+    }
+
+    .reef-scene.reef-3d-ready .reef-centerpiece {
+      top: auto !important;
+      bottom: 20px !important;
+      width: 100% !important;
+      pointer-events: none;
+    }
+
+    .reef-scene.reef-3d-ready .reef-location-label {
+      text-shadow: 0 2px 8px rgba(0,0,0,.7);
+    }
+
+    .reef-scene.reef-3d-ready .reef-centerpiece strong {
+      text-shadow: 0 2px 10px rgba(0,0,0,.75);
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  root.classList.add('reef-3d-ready');
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) last = performance.now();
