@@ -293,9 +293,7 @@ h2 {
   margin-top: 30px;
 }
 
-/* ==========================================================
-   REEF GAME ENVIRONMENT
-   ========================================================== */
+/* REEF ENVIRONMENT */
 
 .reef-world {
   position: relative;
@@ -352,6 +350,37 @@ h2 {
   background:
     radial-gradient(ellipse at 50% 30%, rgba(51,167,167,.3), transparent 48%),
     linear-gradient(180deg, #125166 0%, #0d4054 39%, #0a3044 72%, #092537 100%);
+}
+
+#reef-3d-canvas {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity .8s ease;
+}
+
+.reef-scene.reef-3d-ready #reef-3d-canvas {
+  opacity: 1;
+}
+
+/* Keep the CSS reef as a fallback if WebGL cannot start. */
+.reef-scene.reef-3d-ready .scene-sunlight,
+.reef-scene.reef-3d-ready .scene-rays,
+.reef-scene.reef-3d-ready .scene-bubble,
+.reef-scene.reef-3d-ready .scene-fish,
+.reef-scene.reef-3d-ready .scene-coral,
+.reef-scene.reef-3d-ready .scene-rock,
+.reef-scene.reef-3d-ready .scene-plant,
+.reef-scene.reef-3d-ready .scene-ground {
+  display: none;
+}
+
+.reef-scene.reef-3d-ready {
+  background: #06334a;
 }
 
 .scene-sunlight {
@@ -692,15 +721,16 @@ h2 {
 
 .scene-depth-label {
   position: absolute;
+  z-index: 5;
   top: 13px;
   right: 13px;
-  color: rgba(183,242,231,.45);
+  color: rgba(183,242,231,.65);
   font-size: 7px;
   font-weight: 800;
   letter-spacing: 1.2px;
 }
 
-/* GAME-STYLE FEATURE CARD */
+/* FEATURE CARD */
 
 .feature-card {
   min-height: 204px;
@@ -759,7 +789,7 @@ h2 {
   animation: pearl-float 4s ease-in-out infinite;
 }
 
-/* BUTTONS AND INTERACTIVE OBJECTS */
+/* BUTTONS */
 
 .button {
   min-height: 43px;
@@ -807,7 +837,7 @@ h2 {
   line-height: 1.45;
 }
 
-/* DIVE / MARKETPLACE */
+/* MARKETPLACE */
 
 .dive-banner {
   display: flex;
@@ -1056,7 +1086,7 @@ select:focus {
   box-shadow: var(--ocean-shadow);
 }
 
-/* ACCESSIBILITY AND RESPONSIVENESS */
+/* ACCESSIBILITY */
 
 .button:focus-visible,
 .nav-item:focus-visible,
