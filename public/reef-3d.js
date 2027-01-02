@@ -2,7 +2,9 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 
 (() => {
   const canvas = document.getElementById('reef-3d-canvas');
-  if (!canvas) return;
+  const sceneElement = document.querySelector('.reef-scene');
+
+  if (!canvas || !sceneElement) return;
 
   let renderer;
 
@@ -14,8 +16,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
       powerPreference: 'high-performance'
     });
   } catch (error) {
-    console.warn('3D reef unavailable:', error);
-    canvas.style.display = 'none';
+    console.warn('3D Reef unavailable:', error);
     return;
   }
 
@@ -64,7 +65,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
     emissiveIntensity: 0.07
   }));
 
-  // Rolling seabed
+  // Seabed
   const floorGeometry = new THREE.PlaneGeometry(34, 24, 48, 32);
   const floorPositions = floorGeometry.attributes.position;
 
@@ -91,7 +92,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
   floor.position.set(0, -1.15, -1.8);
   scene.add(floor);
 
-  // Irregular reef rocks
+  // Reef rocks
   function createRock(x, y, z, size, seed) {
     const geometry = new THREE.IcosahedronGeometry(1, 2);
     const positions = geometry.attributes.position;
@@ -141,7 +142,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
     );
   }
 
-  // Organic branching coral
+  // Branching coral
   function createBranch(points, radius, coralMaterial) {
     const curve = new THREE.CatmullRomCurve3(
       points.map(point => new THREE.Vector3(...point))
@@ -250,7 +251,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
     }
   }
 
-  // Oyster shell and nacre
+  // Oyster
   const oyster = new THREE.Group();
   oyster.position.set(0, -0.22, 1.45);
   oyster.scale.set(1.48, 1.15, 1.25);
@@ -299,7 +300,6 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
     inner.position.set(0, lift + 0.055, 0.015);
     group.add(inner);
 
-    // Raised concentric shell ridges
     for (let r = 0; r < 8; r++) {
       const ellipse = new THREE.EllipseCurve(
         0, 0,
@@ -405,7 +405,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
   createFish(5.1, 3.1, -3.5, 0.88, 0x9ca8ff, 0.32, 2.1);
   createFish(6, 2.6, -3.8, 0.62, 0xff9b91, 0.38, 3.2);
 
-  // Rising bubbles
+  // Bubbles
   const bubbleMaterial = new THREE.MeshPhysicalMaterial({
     color: 0x9bf8ef,
     roughness: 0.12,
@@ -441,7 +441,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
     });
   }
 
-  // Suspended plankton particles
+  // Plankton
   const dustCount = 420;
   const dustPositions = new Float32Array(dustCount * 3);
 
@@ -452,6 +452,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
   }
 
   const dustGeometry = new THREE.BufferGeometry();
+
   dustGeometry.setAttribute(
     'position',
     new THREE.BufferAttribute(dustPositions, 3)
@@ -470,7 +471,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 
   scene.add(dust);
 
-  // Underwater light shafts
+  // Light shafts
   const shafts = new THREE.Group();
 
   const shaftMaterial = new THREE.MeshBasicMaterial({
@@ -501,7 +502,6 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 
   scene.add(shafts);
 
-  // Responsive camera and animation
   let width = 1;
   let height = 1;
   let pointerX = 0;
@@ -605,6 +605,9 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
   }
 
   requestAnimationFrame(animate);
+
+  // Reveal the 3D scene only after WebGL has initialized.
+  sceneElement.classList.add('reef-3d-ready');
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) last = performance.now();
