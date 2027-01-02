@@ -3,34 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#061b2a">
+  <meta name="theme-color" content="#04131f">
   <meta name="description" content="Explore the Reef. Discover tasks. Collect Pearls.">
   <title>Oceanworkers</title>
+
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/ocean-design.css">
 </head>
+
 <body>
+  <div class="ocean-atmosphere" aria-hidden="true">
+    <div class="ocean-light ocean-light-one"></div>
+    <div class="ocean-light ocean-light-two"></div>
+    <div class="ocean-particles"></div>
+  </div>
+
   <div class="app-shell">
+
     <header class="topbar">
       <a class="brand" href="#" data-page="reef">
         <span class="brand-mark">O</span>
         <span>OCEAN<span class="brand-light">WORKERS</span></span>
       </a>
+
       <button class="avatar" id="profile-button" type="button">OW</button>
     </header>
 
     <main>
+
       <section id="loading-screen" class="loading-screen">
-        <div class="loader"></div>
-        <p>Entering the ocean...</p>
+        <div class="loading-world">
+          <div class="loading-pearl"></div>
+          <div class="loading-ring"></div>
+        </div>
+        <p>Descending into the Reef...</p>
+        <span class="loading-caption">PREPARING YOUR UNDERWATER WORLD</span>
       </section>
 
       <section id="app-content" hidden>
+
         <div class="welcome-row">
           <div>
-            <p class="eyebrow">YOUR UNDERWATER ECONOMY</p>
+            <p class="eyebrow">YOUR UNDERWATER WORLD</p>
             <h1 id="greeting">Welcome back.</h1>
           </div>
+
           <span class="level-badge" id="level-badge">LEVEL 1</span>
         </div>
 
@@ -39,54 +62,132 @@
             <span class="muted-label">AVAILABLE PEARLS</span>
             <span class="live-dot">● LIVE BALANCE</span>
           </div>
+
           <div class="balance-number">
             <span id="main-balance">0</span>
             <span class="pearl-symbol">✦</span>
           </div>
+
           <div class="balance-bottom">
             <span id="usd-value">≈ $0.00</span>
             <span id="total-earned">Total earned: 0</span>
           </div>
+
           <div class="balance-decoration decoration-one"></div>
           <div class="balance-decoration decoration-two"></div>
+          <div class="balance-pearl-art" aria-hidden="true">
+            <span></span>
+          </div>
         </section>
 
         <div class="quick-stats">
           <div class="stat-card">
-            <span class="stat-icon">◈</span>
+            <span class="stat-icon">✧</span>
             <span class="stat-label">EXPERIENCE</span>
             <strong id="experience">0 XP</strong>
           </div>
+
           <div class="stat-card">
-            <span class="stat-icon">◉</span>
+            <span class="stat-icon">♧</span>
             <span class="stat-label">OXYGEN</span>
             <strong id="oxygen">100%</strong>
           </div>
+
           <div class="stat-card">
-            <span class="stat-icon">⌁</span>
+            <span class="stat-icon">◇</span>
             <span class="stat-label">LEVEL</span>
             <strong id="level-number">1</strong>
           </div>
         </div>
 
+        <!-- REEF -->
         <section id="page-reef" class="page active">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">THE HOME OF YOUR JOURNEY</p>
-              <h2>Your Reef</h2>
+
+          <div class="reef-world">
+            <div class="reef-world-header">
+              <div>
+                <p class="eyebrow">YOUR HOME BASE</p>
+                <h2>The Reef</h2>
+              </div>
+
+              <span class="world-status">
+                <span class="status-dot"></span>
+                YOUR WORLD
+              </span>
             </div>
-            <span class="section-symbol">◉</span>
+
+            <div class="reef-scene">
+
+              <div class="scene-sunlight"></div>
+              <div class="scene-rays"></div>
+
+              <div class="scene-bubble bubble-one"></div>
+              <div class="scene-bubble bubble-two"></div>
+              <div class="scene-bubble bubble-three"></div>
+              <div class="scene-bubble bubble-four"></div>
+              <div class="scene-bubble bubble-five"></div>
+
+              <div class="scene-fish fish-one">◀</div>
+              <div class="scene-fish fish-two">◀</div>
+
+              <div class="scene-coral coral-left">
+                <i></i><i></i><i></i><i></i>
+              </div>
+
+              <div class="scene-coral coral-right">
+                <i></i><i></i><i></i><i></i>
+              </div>
+
+              <div class="scene-rock rock-one"></div>
+              <div class="scene-rock rock-two"></div>
+
+              <div class="scene-plant plant-one">
+                <i></i><i></i><i></i>
+              </div>
+
+              <div class="scene-plant plant-two">
+                <i></i><i></i><i></i>
+              </div>
+
+              <div class="scene-ground"></div>
+
+              <div class="reef-centerpiece">
+                <div class="reef-emblem">
+                  <div class="emblem-ring"></div>
+                  <div class="emblem-pearl">✦</div>
+                </div>
+
+                <span class="reef-location-label">OCEANWORKERS</span>
+                <strong>Your journey begins here</strong>
+              </div>
+
+              <div class="scene-depth-label">REEF ZONE 01</div>
+            </div>
+
+            <div class="reef-world-footer">
+              <span><i></i> YOUR UNDERWATER BASE</span>
+              <span>EXPLORE · EARN · GROW</span>
+            </div>
+          </div>
+
+          <div class="section-heading compact-heading">
+            <div>
+              <p class="eyebrow">YOUR JOURNEY</p>
+              <h2>Make every dive count.</h2>
+            </div>
           </div>
 
           <div class="feature-card">
             <div>
-              <span class="feature-tag">TODAY'S ACTIVITY</span>
-              <h3>Make every dive count.</h3>
-              <p>Discover opportunities, complete tasks and grow your Pearl balance.</p>
+              <span class="feature-tag">THE MARKETPLACE</span>
+              <h3>Discover the ocean's opportunities.</h3>
+              <p>Complete tasks, earn Pearls and build your underwater economy.</p>
+
               <button class="button button-primary" type="button" data-page="dive">
                 Explore tasks <span>→</span>
               </button>
             </div>
+
             <div class="feature-art" aria-hidden="true">
               <div class="art-orbit"></div>
               <div class="art-pearl">✦</div>
@@ -97,17 +198,20 @@
 
           <div class="section-heading compact-heading">
             <div>
-              <p class="eyebrow">YOUR DAILY ROUTINE</p>
+              <p class="eyebrow">DAILY PROGRESSION</p>
               <h2>Daily check-in</h2>
             </div>
+            <span class="section-symbol">✧</span>
           </div>
 
           <div class="checkin-card">
             <div class="checkin-icon">✦</div>
+
             <div class="checkin-copy">
-              <strong>Claim your daily Pearls</strong>
-              <span>Return every day to collect your reward.</span>
+              <strong>Keep your streak alive</strong>
+              <span>Return daily and collect your check-in rewards.</span>
             </div>
+
             <button id="checkin-button" class="button button-small" type="button">
               Claim
             </button>
@@ -115,34 +219,46 @@
 
           <div class="section-heading compact-heading">
             <div>
-              <p class="eyebrow">GROW YOUR NETWORK</p>
-              <h2>Invite divers</h2>
+              <p class="eyebrow">EXPAND YOUR WORLD</p>
+              <h2>Bring your crew</h2>
             </div>
           </div>
 
           <div class="referral-card">
             <div>
-              <strong>Bring others into the ocean.</strong>
-              <p>Share your invitation link and track your referrals.</p>
+              <strong>The ocean is better together.</strong>
+              <p>Invite new divers and keep track of your growing network.</p>
             </div>
+
             <button class="button button-secondary" type="button" data-page="referrals">
               View referrals →
             </button>
           </div>
+
         </section>
 
+        <!-- DIVE -->
         <section id="page-dive" class="page">
+
           <div class="section-heading">
             <div>
-              <p class="eyebrow">FIND YOUR NEXT OPPORTUNITY</p>
+              <p class="eyebrow">EXPLORE THE DEEP</p>
               <h2>The Dive</h2>
             </div>
             <span class="section-symbol">⌁</span>
           </div>
 
           <p class="section-description">
-            Explore available tasks and earn Pearls when your work is approved.
+            Discover available opportunities and earn Pearls when your work is approved.
           </p>
+
+          <div class="dive-banner">
+            <div class="dive-banner-orb">⌁</div>
+            <div>
+              <span>YOUR NEXT ADVENTURE</span>
+              <strong>Every task takes you deeper.</strong>
+            </div>
+          </div>
 
           <div class="filter-row" id="task-filters">
             <button class="filter active" data-filter="all" type="button">All tasks</button>
@@ -151,11 +267,14 @@
           </div>
 
           <div id="task-list" class="task-list">
-            <div class="empty-state">Loading available tasks...</div>
+            <div class="empty-state">Searching the ocean...</div>
           </div>
+
         </section>
 
+        <!-- WALLET -->
         <section id="page-wallet" class="page">
+
           <div class="section-heading">
             <div>
               <p class="eyebrow">YOUR PEARL RESERVES</p>
@@ -175,9 +294,16 @@
             <p>Submit a withdrawal request for manual processing.</p>
 
             <form id="withdraw-form">
+
               <label for="withdraw-amount">Amount in Pearls</label>
-              <input id="withdraw-amount" type="number" min="500" step="0.000001"
-                placeholder="Minimum 500" required>
+              <input
+                id="withdraw-amount"
+                type="number"
+                min="500"
+                step="0.000001"
+                placeholder="Minimum 500"
+                required
+              >
 
               <label for="withdraw-network">Network</label>
               <select id="withdraw-network" required>
@@ -186,8 +312,13 @@
               </select>
 
               <label for="withdraw-address">Wallet address</label>
-              <input id="withdraw-address" type="text" maxlength="150"
-                placeholder="Enter your receiving address" required>
+              <input
+                id="withdraw-address"
+                type="text"
+                maxlength="150"
+                placeholder="Enter your receiving address"
+                required
+              >
 
               <p class="form-note">
                 Check your network and address carefully. A request is not a completed payment.
@@ -196,12 +327,13 @@
               <button class="button button-primary button-full" type="submit">
                 Request withdrawal
               </button>
+
             </form>
           </div>
 
           <div class="section-heading compact-heading">
             <div>
-              <p class="eyebrow">YOUR ACCOUNT ACTIVITY</p>
+              <p class="eyebrow">ACCOUNT ACTIVITY</p>
               <h2>Transactions</h2>
             </div>
           </div>
@@ -209,9 +341,12 @@
           <div id="transaction-list" class="transaction-list">
             <div class="empty-state">Loading transactions...</div>
           </div>
+
         </section>
 
+        <!-- REFERRALS -->
         <section id="page-referrals" class="page">
+
           <div class="section-heading">
             <div>
               <p class="eyebrow">BUILD YOUR CREW</p>
@@ -229,6 +364,7 @@
           <div class="referral-link-box">
             <span class="muted-label">YOUR INVITATION LINK</span>
             <p id="referral-link">Loading your link...</p>
+
             <button class="button button-primary button-full" id="copy-referral" type="button">
               Copy invitation link
             </button>
@@ -244,9 +380,12 @@
           <div id="referral-list" class="transaction-list">
             <div class="empty-state">Loading referrals...</div>
           </div>
+
         </section>
 
+        <!-- ADMIN -->
         <section id="page-admin" class="page">
+
           <div class="section-heading">
             <div>
               <p class="eyebrow">PLATFORM MANAGEMENT</p>
@@ -257,7 +396,9 @@
 
           <div class="admin-panel">
             <h3>Create a task</h3>
+
             <form id="create-task-form">
+
               <label for="task-title">Task title</label>
               <input id="task-title" maxlength="120" required>
 
@@ -294,6 +435,7 @@
               <button class="button button-primary button-full" type="submit">
                 Create task
               </button>
+
             </form>
           </div>
 
@@ -306,24 +448,37 @@
             <h3>Pending withdrawals</h3>
             <div id="admin-withdrawals" class="admin-list">Loading...</div>
           </div>
+
         </section>
+
       </section>
+
     </main>
 
     <nav class="bottom-nav" id="bottom-nav" hidden>
+
       <button class="nav-item active" data-page="reef" type="button">
-        <span>◉</span><small>Reef</small>
+        <span>◉</span>
+        <small>Reef</small>
       </button>
+
       <button class="nav-item" data-page="dive" type="button">
-        <span>⌁</span><small>Dive</small>
+        <span>⌁</span>
+        <small>Dive</small>
       </button>
+
       <button class="nav-item" data-page="wallet" type="button">
-        <span>◈</span><small>Wallet</small>
+        <span>◈</span>
+        <small>Wallet</small>
       </button>
+
       <button class="nav-item" data-page="referrals" type="button">
-        <span>⌘</span><small>Invite</small>
+        <span>⌘</span>
+        <small>Invite</small>
       </button>
+
     </nav>
+
   </div>
 
   <div class="modal-backdrop" id="modal-backdrop" hidden>
